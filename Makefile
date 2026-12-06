@@ -1,0 +1,69 @@
+# CryptoPulse — commandes du projet (à lancer depuis WSL2 / Linux / macOS).
+#   make up | up-all | down | status | versions | test | itest | backfill | demo | clean
+# Filtre des tests d'intégration : `make itest -k smoke` (forme du brief) ou `make itest K=smoke`.
+
+SHELL := /bin/bash
+DC := docker compose --env-file .env
+CORE_PROFILES := --profile core --profile ml --profile orchestration --profile bi
+ALL_PROFILES := $(CORE_PROFILES) --profile gov
+PY := python3
+
+# `make itest -k smoke` : make avale `-k` (keep-going) et voit `smoke` comme une cible ;
+# on récupère donc les mots qui suivent `itest` comme filtre pytest.
+ITEST_WORDS := smoke topics cdc bronze silver gold ml dag superset grafana openmetadata rgpd security
+K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
+
+.PHONY: help env build up up-all down status versions test itest ci backfill demo clean logs $(ITEST_WORDS)
+
+help:
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+env: ## Crée .env depuis .env.example (à compléter ensuite)
+	@test -f .env && echo ".env existe déjà" || (cp .env.example .env && echo ".env créé : remplacez les valeurs change-me")
+
+.env:
+	@echo "ERREUR : .env absent. Lancez 'make env' puis renseignez les secrets." >&2; exit 1
+
+build: .env ## Construit les images locales (Spark, Hive Metastore)
+	$(DC) --profile core --profile tools build
+
+up: .env ## Démarre core + ml + orchestration + bi et attend qu'ils soient sains
+	$(DC) $(CORE_PROFILES) up -d --build
+	$(PY) scripts/status.py --wait 600 $(CORE_PROFILES)
+
+up-all: .env ## Comme up, plus le profil gov (OpenMetadata)
+	$(DC) $(ALL_PROFILES) up -d --build
+	$(PY) scripts/status.py --wait 900 $(ALL_PROFILES)
+
+down: .env ## Arrête tout (les volumes sont conservés)
+	$(DC) $(ALL_PROFILES) --profile tools down
+
+status: .env ## État de santé de chaque service (code retour 1 si un service n'est pas sain)
+	$(PY) scripts/status.py $(ALL_PROFILES)
+
+versions: .env ## Versions réellement exécutées vs versions épinglées (versions.yaml)
+	$(PY) scripts/versions.py
+
+test: .env ## ruff + tests unitaires (Spark local) dans le conteneur dev
+	$(DC) --profile tools run --rm --no-deps dev bash -c "ruff check --no-cache . && pytest tests/unit"
+
+itest: .env ## Tests d'intégration contre le compose démarré (filtre : -k smoke ou K=smoke)
+	$(DC) --profile tools run --rm dev pytest tests/integration $(if $(K),-k "$(K)") -v
+
+ci: test ## CI locale : validation du compose + ruff + tests unitaires
+	$(DC) $(ALL_PROFILES) --profile tools config --quiet && echo "docker-compose.yml valide"
+
+backfill: .env ## Chargement de l'historique (disponible en P2)
+	@echo "backfill : implémenté en phase P2 (scripts/download_history.py)" >&2; exit 1
+
+demo: .env ## Scénario de soutenance (disponible en P9)
+	@echo "demo : implémenté en phase P9" >&2; exit 1
+
+logs: .env ## Journaux d'un service : make logs S=kafka
+	$(DC) $(ALL_PROFILES) logs -f --tail=200 $(S)
+
+clean: .env ## Arrête tout ET supprime les volumes (données perdues)
+	$(DC) $(ALL_PROFILES) --profile tools down -v --remove-orphans
+
+$(ITEST_WORDS):
+	@:
