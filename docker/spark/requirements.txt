@@ -1,0 +1,13 @@
+# Environnement Python 3.12 des jobs Spark, des tests et de la CI locale.
+# pyspark n'est PAS installé par pip : on utilise celui de /opt/spark/python (même version que le cluster).
+# delta-spark==4.4.1 est installé à part avec --no-deps (sinon pip tirerait un second pyspark).
+importlib-metadata==8.7.0
+pyyaml==6.0.2
+pytest==8.4.1
+ruff==0.12.4
+trino==0.335.0
+psycopg[binary]==3.2.9
+requests==2.32.4
+websockets==15.0.1
+pandas==2.3.1
+pyarrow==21.0.0
