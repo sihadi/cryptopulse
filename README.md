@@ -1,0 +1,95 @@
+# CryptoPulse — plateforme décisionnelle Big Data (crypto + or)
+
+> *« Quels actifs (crypto ou or) vont subir un choc de volatilité dans les 15 prochaines minutes,
+> et quels clients y sont trop exposés ? »*
+
+Plateforme de bout en bout : ingestion en flux (WebSocket, REST, CDC) et historique, lakehouse Delta Lake
+en médaillon Bronze / Silver / Gold sur SeaweedFS, qualité Great Expectations, architecture Lambda,
+cube Spark SQL, modèle Spark MLlib suivi dans MLflow, orchestration Airflow, restitution Superset et Grafana,
+gouvernance OpenMetadata et RGPD.
+
+Le cahier des charges exécutable est [CAHIER_DES_CHARGES.md](CAHIER_DES_CHARGES.md). L'avancement est suivi dans
+[TRACEABILITY.md](TRACEABILITY.md) et les validations de phase dans [VALIDATIONS.md](VALIDATIONS.md).
+
+## Démarrage (3 commandes)
+
+Prérequis : WSL2 (Ubuntu) ou Linux, Docker Desktop / Docker Engine avec **au moins 12 Go de RAM** alloués,
+`make`, `python3`.
+
+```bash
+make env      # crée .env depuis .env.example — remplacez ensuite toutes les valeurs change-me
+make up       # construit les images et démarre core + ml + orchestration + bi, attend qu'ils soient sains
+make status   # tous les services doivent être OK
+```
+
+Autres commandes : `make versions` (versions réellement exécutées), `make test` (ruff + tests unitaires),
+`make itest -k smoke` (tests d'intégration), `make down`, `make clean` (supprime aussi les volumes).
+
+### Conseils Windows / WSL2
+
+- Travaillez dans un terminal Ubuntu (WSL2) : `cd /mnt/c/.../cryptopulse`.
+- Allouez la mémoire à WSL2 dans `%UserProfile%\.wslconfig` : `[wsl2]` puis `memory=12GB`, puis `wsl --shutdown`.
+- Les images et volumes Docker occupent plusieurs dizaines de Go : placez le disque de Docker Desktop sur un
+  disque qui a de la place (*Settings → Resources → Advanced → Disk image location*).
+
+## Ports (interfaces web uniquement)
+
+| Service | URL | Profil |
+|---|---|---|
+| Spark master | http://localhost:8080 | core |
+| NiFi | https://localhost:8443/nifi (identifiants `.env`) | core |
+| SeaweedFS (master) | http://localhost:9333 | core |
+| Trino | http://localhost:8085 | bi |
+
+Kafka, PostgreSQL, le Schema Registry, Kafka Connect et le Hive Metastore ne sont joignables que sur le
+réseau Docker interne.
+
+## Profils Docker Compose
+
+| Profil | Services | Mémoire indicative |
+|---|---|---|
+| `core` | kafka, schema-registry, connect, nifi, postgres, seaweedfs, s3-init, hive-metastore, spark-master, spark-worker (+ ws-gateway, order-simulator en P1) | ~8 Go |
+| `ml` | mlflow (P5) | ~0,5 Go |
+| `orchestration` | airflow-* (P6) | ~2 Go |
+| `bi` | trino (+ superset, grafana, prometheus, pushgateway, kafka-exporter en P7) | ~3 Go |
+| `gov` | openmetadata-* (P8) | ~4 Go |
+| `tools` | dev (tests et CI locale) | — |
+
+## Stack et versions épinglées
+
+Versions vérifiées le 6 décembre 2026 (source unique : [versions.yaml](versions.yaml)). Règle : dernière version
+stable **compatible avec les autres**, pas la plus récente à tout prix.
+
+| Rôle | Outil | Version épinglée | Image / artefact |
+|---|---|---|---|
+| Traitement | Apache Spark | **4.2.1** | `apache/spark:4.2.1-scala2.13-java17-python3-ubuntu` |
+| Lakehouse | Delta Lake | **4.4.1** | `io.delta:delta-spark_4.2_2.13:4.4.1`, `delta-spark==4.4.1` |
+| Connecteur Kafka Spark | spark-sql-kafka | **4.2.1** | `org.apache.spark:spark-sql-kafka-0-10_2.13:4.2.1` |
+| Bus d'événements | Apache Kafka (KRaft) | **4.4.0** | `apache/kafka:4.4.0` |
+| Schémas | Confluent Schema Registry | **8.1.0** | `confluentinc/cp-schema-registry:8.1.0` |
+| CDC | Debezium PostgreSQL | **3.7** | `quay.io/debezium/connect:3.7` |
+| Polling REST | Apache NiFi | **2.13.0** | `apache/nifi:2.13.0` |
+| WebSocket → Kafka | ws-gateway | Python **3.12** | service maison (P1) |
+| Base clients / serving / métastores | PostgreSQL | **17** | `postgres:17` (`wal_level=logical`) |
+| Stockage objet S3 | SeaweedFS | **4.48** | `chrislusf/seaweedfs:4.48` |
+| Catalogue tables | Hive Metastore | **4.2.0** | `apache/hive:standalone-metastore-4.2.0` |
+| SQL de restitution | Trino | **484** | `trinodb/trino:484` |
+| Qualité | Great Expectations | **1.25.0** | `great-expectations==1.25.0` |
+| ML | Spark MLlib + MLflow | **3.18.0** | `mlflow==3.18.0` |
+| Orchestration | Apache Airflow | **3.4.0** | `apache/airflow:3.4.0` |
+| BI | Apache Superset | **6.1.0** | `apache/superset:6.1.0` |
+| Monitoring | Grafana / Prometheus | **13.3.2** / **3.15.1** | `grafana/grafana:13.3.2`, `prom/prometheus:v3.15.1` |
+| Catalogue / lignage | OpenMetadata | **2.1.x** | `openmetadata-ingestion==2.1.0.1` |
+| Lignage Spark | OpenLineage | **1.55.0** | `io.openlineage:openlineage-spark_2.13:1.55.0` |
+| Runtimes | Python / Java | **3.12** / **17** | — |
+
+## Arborescence
+
+Voir [CAHIER_DES_CHARGES.md, section 3](CAHIER_DES_CHARGES.md). Les dossiers des phases suivantes existent déjà (vides).
+
+## Avancement
+
+| Phase | Statut |
+|---|---|
+| P0 Socle | en validation |
+| P1 → P9 | à faire |

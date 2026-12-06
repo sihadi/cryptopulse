@@ -1,0 +1,28 @@
+# Secrets
+.env
+security/generated/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Spark / Delta locaux (tests)
+spark-warehouse/
+metastore_db/
+derby.log
+/tmp/
+
+# Données téléchargées (jamais dans Git : on versionne le script, pas les fichiers)
+data/
+sources_report.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
