@@ -27,6 +27,7 @@ Format : question → option retenue (la plus simple qui respecte le cahier des 
 
 | # | Question | Choix retenu | Statut |
 |---|---|---|---|
+| Q-13 | Où lancer les requêtes Structured Streaming ? Le brief ne les met dans aucun profil (Airflow les supervise en P6) | Profil `streaming` à part (`make stream`) : driver en mode client dans le conteneur `bronze-stream`, exécuteurs sur `spark-worker`, `spark.cores.max=1` par requête pour que Bronze et Silver tiennent sur les 2 cœurs du worker. | Choix fait |
 | Q-15 | Le producteur du binôme bascule sur une marche aléatoire (`source="sim"`) si Binance est injoignable | **Retiré** : interdit par la règle 6 (pas de données de marché inventées). Le repli est le polling REST réel (`ingestion/rest_fallback`), sinon on réessaie. | Choix fait |
 | Q-16 | Le binôme a choisi une architecture Kappa (rejeu Kafka), le brief impose Lambda | On garde **Lambda** (brief). Repris du binôme en P1 : le polling REST. À reprendre en P3 : règles de rejet Silver avec motif, MERGE idempotent, rejets idempotents (`txnAppId`/`txnVersion`), `try_to_timestamp` (ANSI). **À confirmer avec le binôme** (impact sur le rapport). | À confirmer |
 | Q-17 | P1 demande que chaque topic `raw.*` reçoive des données ; seules les trades Binance spot (BTC/ETH/SOL + PAXG) sont écrites | `test_topics_receive_data.py` : les topics sans source sont `xfail(strict=True)` ; il faut retirer le marqueur à chaque source ajoutée (Coinbase, Kraken, mempool, futures, NiFi). | En cours |

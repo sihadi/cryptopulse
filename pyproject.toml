@@ -40,5 +40,6 @@ testpaths = ["tests"]
 markers = [
     "smoke: test d'intégration P0 (Spark -> Delta -> SeaweedFS -> Trino)",
     "topics: test d'intégration P1 (chaque topic raw.* reçoit des messages)",
+    "bronze: test d'intégration P2 (Kafka -> bronze.market_events sans perte)",
 ]
 addopts = "-p no:cacheprovider"

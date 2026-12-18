@@ -310,6 +310,20 @@ services:
       retries: 10
       start_period: 600s
 
+  # ------------------------------------------------------------------ streaming : requêtes Structured Streaming
+  # Profil à part (OPEN_QUESTIONS Q-13) : démarré par `make stream` une fois le socle sain ; supervisé par
+  # Airflow (streaming_supervisor) en P6. Driver en mode client dans ce conteneur, exécuteurs sur spark-worker.
+  bronze-stream:
+    <<: *spark-common
+    profiles: [streaming]
+    depends_on:
+      spark-master: { condition: service_healthy }
+      hive-metastore: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    command: ["python", "/opt/cryptopulse/spark/jobs/bronze_stream.py"]
+    restart: unless-stopped
+    mem_limit: 1536m
+
   # ------------------------------------------------------------------ bi : SQL de restitution
   trino:
     image: trinodb/trino:484

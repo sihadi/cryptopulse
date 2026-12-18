@@ -13,7 +13,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: help env build up up-all down status versions test itest ci backfill demo clean logs $(ITEST_WORDS)
+.PHONY: help env build up up-all down status versions test itest ci stream stream-stop backfill demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -52,7 +52,7 @@ up-all: up ## Comme up, plus le profil gov (OpenMetadata)
 	$(PY) scripts/status.py --wait 900 $(ALL_PROFILES)
 
 down: .env ## Arrête tout (les volumes sont conservés)
-	$(DC) $(ALL_PROFILES) --profile tools down
+	$(DC) $(ALL_PROFILES) --profile streaming --profile tools down
 
 status: .env ## État de santé de chaque service (code retour 1 si un service n'est pas sain)
 	$(PY) scripts/status.py $(ALL_PROFILES)
@@ -68,6 +68,12 @@ itest: .env ## Tests d'intégration contre le compose démarré (filtre : -k smo
 
 ci: test ## CI locale : validation du compose + ruff + tests unitaires
 	$(DC) $(ALL_PROFILES) --profile tools config --quiet && echo "docker-compose.yml valide"
+
+stream: .env ## Démarre les requêtes Structured Streaming (bronze-stream) sur le socle démarré
+	$(DC) $(CORE_PROFILES) --profile streaming up -d --no-build bronze-stream
+
+stream-stop: .env ## Arrête les requêtes streaming (le checkpoint permet de reprendre sans perte)
+	$(DC) --profile streaming stop bronze-stream
 
 backfill: .env ## Chargement de l'historique (disponible en P2)
 	@echo "backfill : implémenté en phase P2 (scripts/download_history.py)" >&2; exit 1
