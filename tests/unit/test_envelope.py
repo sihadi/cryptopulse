@@ -65,6 +65,10 @@ def test_to_kafka_key_is_symbol_and_value_is_json():
 def test_topic_routing():
     assert topic_for("crypto", "trade") == "raw.crypto.trades"
     assert topic_for("gold", "trade") == "raw.gold.token"
+    assert topic_for("gold", "trade", "binance_futures") == "raw.gold.perp"  # perpétuel XAUUSDT
+    assert topic_for("silver", "mark_price", "binance_futures") == "raw.gold.perp"
+    assert topic_for("gold", "liquidation", "binance_futures") == "raw.crypto.liquidations"
+    assert topic_for("onchain", "block", "mempool") == "raw.onchain.btc"
     with pytest.raises(ValueError):
         topic_for("crypto", "cdc")
 

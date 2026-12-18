@@ -1,4 +1,5 @@
-"""Binance spot : trades BTC/ETH/SOL (raw.crypto.trades) et PAXG, l'or tokenisé (raw.gold.token).
+"""Binance spot : trades et meilleur bid/ask (bookTicker) de BTC/ETH/SOL (raw.crypto.trades, raw.crypto.book)
+et de PAXG, l'or tokenisé (raw.gold.token).
 
 Le même trade peut arriver par le WebSocket (`@trade`) ou par le repli REST (`/api/v3/trades`) : les deux
 passent par `trade_envelope`, donc même `event_id = sha1(binance|SYMBOL|trade_id)` → dédoublonné en Silver.
@@ -8,14 +9,14 @@ from __future__ import annotations
 
 import os
 
-from cryptopulse.envelope import GOLD_TOKENS, make_envelope
+from cryptopulse.envelope import GOLD_TOKENS, make_envelope, now_ms
 
 SOURCE = "binance"
 SYMBOLS = tuple(s.strip().upper() for s in os.environ.get("BINANCE_SYMBOLS", "BTCUSDT,ETHUSDT,SOLUSDT,PAXGUSDT")
                 .split(",") if s.strip())
 
 # Variantes testées dans l'ordre (CAHIER_DES_CHARGES.md 4.1) ; la première qui répond est gardée.
-_STREAMS = "/".join(f"{s.lower()}@trade" for s in SYMBOLS)
+_STREAMS = "/".join(f"{s.lower()}@{kind}" for s in SYMBOLS for kind in ("trade", "bookTicker"))
 WS_URLS = (
     f"wss://stream.binance.com:9443/stream?streams={_STREAMS}",
     f"wss://stream.binance.com:443/stream?streams={_STREAMS}",
@@ -42,13 +43,24 @@ def trade_envelope(*, symbol: str, trade_id: int, trade_ts: int, payload: dict, 
     )
 
 
+def book_envelope(data: dict) -> dict:
+    """Meilleur bid/ask. Le bookTicker spot ne porte pas d'horodatage : event_ts = heure de réception ;
+    native_id = identifiant de mise à jour du carnet (`u`)."""
+    received = now_ms()
+    return make_envelope(source=SOURCE, source_type="ws", asset_class=asset_class_of(data["s"]), symbol=data["s"],
+                         event_type="book", event_ts=received, native_id=data["u"], payload=data, ingest_ts=received)
+
+
 def parse_ws_message(message: dict) -> dict | None:
     """Message du flux combiné `{"stream": "btcusdt@trade", "data": {...}}` → enveloppe, ou None si ce
-    n'est pas un trade (réponse d'abonnement, ping applicatif…)."""
+    n'est ni un trade ni un bookTicker (réponse d'abonnement, ping applicatif…)."""
     data = message.get("data", message)
-    if data.get("e") != "trade":
-        return None
-    return trade_envelope(symbol=data["s"], trade_id=data["t"], trade_ts=data["T"], payload=data, source_type="ws")
+    if data.get("e") == "trade":
+        return trade_envelope(symbol=data["s"], trade_id=data["t"], trade_ts=data["T"], payload=data,
+                              source_type="ws")
+    if message.get("stream", "").endswith("@bookTicker") or {"u", "s", "b", "a"} <= data.keys():
+        return book_envelope(data)
+    return None
 
 
 def parse_rest_trade(symbol: str, trade: dict) -> dict:

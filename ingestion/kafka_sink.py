@@ -33,7 +33,7 @@ class KafkaSink:
         """Publie une enveloppe sur son topic ; retourne le topic."""
         from ingestion.ws_gateway import metrics
 
-        topic = topic_for(envelope["asset_class"], envelope["event_type"])
+        topic = topic_for(envelope["asset_class"], envelope["event_type"], envelope["source"])
         key, value = to_kafka(envelope)
         source = envelope["source"]
 

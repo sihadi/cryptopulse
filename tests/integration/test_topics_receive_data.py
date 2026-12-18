@@ -19,7 +19,12 @@ from cryptopulse.envelope import ENVELOPE_FIELDS, RAW_TOPICS
 pytestmark = pytest.mark.topics
 
 WAIT_SECONDS = 60
-IMPLEMENTED = {"raw.crypto.trades", "raw.gold.token"}  # ws-gateway Binance spot (BTC/ETH/SOL + PAXG)
+# ws-gateway : Binance spot (trades + book, BTC/ETH/SOL + PAXG), Binance Futures (mark price, liquidations, perps
+# XAU/XAG), Coinbase, Kraken, mempool.space. Restent les flux NiFi : raw.crypto.oi, raw.gold.spot, raw.sentiment.
+IMPLEMENTED = {
+    "raw.crypto.trades", "raw.crypto.book", "raw.crypto.funding", "raw.crypto.liquidations",
+    "raw.onchain.btc", "raw.gold.perp", "raw.gold.token",
+}
 
 
 def _first_message(topic: str, timeout: float):

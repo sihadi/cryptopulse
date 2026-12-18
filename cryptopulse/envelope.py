@@ -41,6 +41,9 @@ ENVELOPE_FIELDS = (
 # Jetons adossés à l'or : leurs trades vont dans raw.gold.token (asset_class=gold).
 GOLD_TOKENS = frozenset({"PAXGUSDT", "PAXGUSD"})
 
+# Contrats perpétuels sur métaux précieux (Binance Futures) et leur classe d'actif.
+METAL_PERPS = {"XAUUSDT": "gold", "XAGUSDT": "silver"}
+
 
 def normalize_symbol(raw: str) -> str:
     """`BTC-USD` → `BTCUSD`, `BTC/USD` → `BTCUSD`, `XBT/USD` → `BTCUSD` (Kraken), `btcusdt` → `BTCUSDT`."""
@@ -97,13 +100,25 @@ def to_kafka(envelope: dict) -> tuple[bytes, bytes]:
     return envelope["symbol"].encode(), json.dumps(envelope, separators=(",", ":")).encode()
 
 
-def topic_for(asset_class: str, event_type: str) -> str:
-    """Topic Kafka d'un événement de marché."""
+# Contrats Binance Futures sur métaux (XAUUSDT, XAGUSDT) : tous leurs flux vont dans raw.gold.perp (CAHIER_DES_CHARGES.md 4.1).
+PERP_SOURCES = frozenset({"binance_futures"})
+METALS = frozenset({"gold", "silver"})
+
+
+def topic_for(asset_class: str, event_type: str, source: str | None = None) -> str:
+    """Topic Kafka d'un événement de marché.
+
+    Les liquidations vont toutes dans raw.crypto.liquidations (flux « tous symboles »), métaux compris ; les autres
+    flux des perpétuels sur métaux (mark price, trades agrégés) vont dans raw.gold.perp.
+    """
+    if event_type == "liquidation" and asset_class in {"crypto", *METALS}:
+        return "raw.crypto.liquidations"
+    if source in PERP_SOURCES and asset_class in METALS:
+        return "raw.gold.perp"
     routes = {
         ("crypto", "trade"): "raw.crypto.trades",
         ("crypto", "book"): "raw.crypto.book",
         ("crypto", "mark_price"): "raw.crypto.funding",
-        ("crypto", "liquidation"): "raw.crypto.liquidations",
         ("crypto", "open_interest"): "raw.crypto.oi",
         ("gold", "trade"): "raw.gold.token",
         ("gold", "book"): "raw.gold.token",
