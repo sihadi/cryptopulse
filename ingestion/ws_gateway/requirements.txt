@@ -1,0 +1,6 @@
+# Passerelle WebSocket / repli REST -> Kafka (Python 3.12). Versions épinglées (CAHIER_DES_CHARGES.md section 2).
+# websockets : même version que l'image Spark (docker/spark/requirements.txt) et scripts/test_sources.py.
+confluent-kafka==2.16.2
+websockets==15.0.1
+prometheus-client==0.27.0
+requests==2.32.4

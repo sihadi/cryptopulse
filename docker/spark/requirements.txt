@@ -11,3 +11,6 @@ requests==2.32.4
 websockets==15.0.1
 pandas==2.3.1
 pyarrow==21.0.0
+# Ingestion (tests unitaires de ingestion/ dans le conteneur dev ; mêmes versions que ingestion/ws_gateway)
+confluent-kafka==2.16.2
+prometheus-client==0.27.0

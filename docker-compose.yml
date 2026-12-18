@@ -71,6 +71,36 @@ services:
       retries: 10
       start_period: 300s
 
+  kafka-init:
+    # Crée les topics raw.* (auto.create.topics.enable=false) puis s'arrête.
+    image: apache/kafka:4.4.0
+    profiles: [core]
+    depends_on:
+      kafka: { condition: service_healthy }
+    entrypoint: ["/bin/bash", "/docker/create-topics.sh"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+    volumes:
+      - ./docker/kafka:/docker:ro
+    restart: "no"
+
+  ws-gateway:
+    # Ingestion temps réel : WebSocket Binance (repli REST automatique) -> raw.crypto.trades / raw.gold.token.
+    image: cryptopulse/ws-gateway:0.1.0
+    build:
+      context: .
+      dockerfile: ingestion/ws_gateway/Dockerfile
+    profiles: [core]
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      BINANCE_SYMBOLS: ${BINANCE_SYMBOLS:-BTCUSDT,ETHUSDT,SOLUSDT,PAXGUSDT}
+      USE_REST_FALLBACK: ${USE_REST_FALLBACK:-false}
+      REST_POLL_SECONDS: "1.5"
+    restart: unless-stopped
+    mem_limit: 256m
+
   schema-registry:
     image: confluentinc/cp-schema-registry:8.1.0
     profiles: [core]

@@ -4,7 +4,7 @@ Tenue à jour à chaque commit (CAHIER_DES_CHARGES.md, règle 2). Statuts : `TOD
 
 | ID | Exigence | Fichiers | Test | Statut | Commit |
 |---|---|---|---|---|---|
-| EX-01 | Ingestion en flux (Kafka Connect, Debezium, NiFi) | `connect/`, `nifi/`, `ingestion/ws_gateway/` | `tests/integration/test_topics_receive_data.py` | EN COURS (P0 : Kafka, Schema Registry, Connect/Debezium et NiFi démarrés) | voir `git log --grep EX-01` |
+| EX-01 | Ingestion en flux (Kafka Connect, Debezium, NiFi) | `connect/`, `nifi/`, `ingestion/ws_gateway/`, `ingestion/rest_fallback/`, `cryptopulse/envelope.py`, `docker/kafka/create-topics.sh` | `tests/integration/test_topics_receive_data.py`, `tests/unit/test_envelope.py`, `tests/unit/test_ingestion.py` | EN COURS (P1 : ws-gateway Binance spot BTC/ETH/SOL + PAXG → `raw.crypto.trades`/`raw.gold.token`, repli REST, 10 topics `raw.*` ; reste Coinbase, Kraken, mempool, futures, NiFi) | voir `git log --grep EX-01` |
 | EX-02 | Au moins une source flux ou CDC | `connect/debezium-clients.json`, `ingestion/order_simulator/` | `test_cdc_roundtrip.py` | EN COURS (P0 : PostgreSQL `wal_level=logical`) | voir `git log --grep EX-02` |
 | EX-03 | Lakehouse Delta Lake | `conf/spark-defaults.conf`, `docker/spark/Dockerfile`, `spark/jobs/bronze_*.py` | `tests/integration/test_smoke.py`, `test_delta_tables_exist.py` | EN COURS (P0 : Delta 4.4.1 sur SeaweedFS, relu par Trino) | voir `git log --grep EX-03` |
 | EX-04 | Médaillon Bronze/Silver/Gold | `spark/jobs/`, `cryptopulse/transforms/`, `cryptopulse/config.py` | `test_medallion_counts.py` | EN COURS (P0 : buckets et emplacements par couche) | voir `git log --grep EX-04` |

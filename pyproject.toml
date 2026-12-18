@@ -39,5 +39,6 @@ select = ["E", "F", "W", "I", "B", "UP"]
 testpaths = ["tests"]
 markers = [
     "smoke: test d'intégration P0 (Spark -> Delta -> SeaweedFS -> Trino)",
+    "topics: test d'intégration P1 (chaque topic raw.* reçoit des messages)",
 ]
 addopts = "-p no:cacheprovider"

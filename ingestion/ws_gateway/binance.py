@@ -1,0 +1,57 @@
+"""Binance spot : trades BTC/ETH/SOL (raw.crypto.trades) et PAXG, l'or tokenisé (raw.gold.token).
+
+Le même trade peut arriver par le WebSocket (`@trade`) ou par le repli REST (`/api/v3/trades`) : les deux
+passent par `trade_envelope`, donc même `event_id = sha1(binance|SYMBOL|trade_id)` → dédoublonné en Silver.
+"""
+
+from __future__ import annotations
+
+import os
+
+from cryptopulse.envelope import GOLD_TOKENS, make_envelope
+
+SOURCE = "binance"
+SYMBOLS = tuple(s.strip().upper() for s in os.environ.get("BINANCE_SYMBOLS", "BTCUSDT,ETHUSDT,SOLUSDT,PAXGUSDT")
+                .split(",") if s.strip())
+
+# Variantes testées dans l'ordre (CAHIER_DES_CHARGES.md 4.1) ; la première qui répond est gardée.
+_STREAMS = "/".join(f"{s.lower()}@trade" for s in SYMBOLS)
+WS_URLS = (
+    f"wss://stream.binance.com:9443/stream?streams={_STREAMS}",
+    f"wss://stream.binance.com:443/stream?streams={_STREAMS}",
+    f"wss://data-stream.binance.vision/stream?streams={_STREAMS}",
+)
+REST_TRADES_URL = os.environ.get("BINANCE_REST_URL", "https://data-api.binance.vision") + "/api/v3/trades"
+
+
+def asset_class_of(symbol: str) -> str:
+    return "gold" if symbol.upper() in GOLD_TOKENS else "crypto"
+
+
+def trade_envelope(*, symbol: str, trade_id: int, trade_ts: int, payload: dict, source_type: str) -> dict:
+    """Enveloppe d'un trade Binance. Le payload est conservé intact (CAHIER_DES_CHARGES.md 5.1)."""
+    return make_envelope(
+        source=SOURCE,
+        source_type=source_type,
+        asset_class=asset_class_of(symbol),
+        symbol=symbol,
+        event_type="trade",
+        event_ts=trade_ts,
+        native_id=trade_id,
+        payload=payload,
+    )
+
+
+def parse_ws_message(message: dict) -> dict | None:
+    """Message du flux combiné `{"stream": "btcusdt@trade", "data": {...}}` → enveloppe, ou None si ce
+    n'est pas un trade (réponse d'abonnement, ping applicatif…)."""
+    data = message.get("data", message)
+    if data.get("e") != "trade":
+        return None
+    return trade_envelope(symbol=data["s"], trade_id=data["t"], trade_ts=data["T"], payload=data, source_type="ws")
+
+
+def parse_rest_trade(symbol: str, trade: dict) -> dict:
+    """Élément de `GET /api/v3/trades?symbol=...` → enveloppe (même event_id que le WebSocket)."""
+    return trade_envelope(symbol=symbol, trade_id=trade["id"], trade_ts=trade["time"], payload=trade,
+                          source_type="rest")
