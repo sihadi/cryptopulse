@@ -25,14 +25,30 @@ env: ## Crée .env depuis .env.example (à compléter ensuite)
 	@echo "ERREUR : .env absent. Lancez 'make env' puis renseignez les secrets." >&2; exit 1
 
 build: .env ## Construit les images locales (Spark, Hive Metastore)
-	$(DC) --profile core --profile tools build
+	$(DC) --profile core build
 
-up: .env ## Démarre core + ml + orchestration + bi et attend qu'ils soient sains
-	$(DC) $(CORE_PROFILES) up -d --build
+# Démarrage échelonné (disque Docker lent, cf. OPEN_QUESTIONS Q-12) : chaque vague attend
+# que ses services soient sains avant de lancer la suivante, pour limiter la contention disque.
+WAVE_TIMEOUT ?= 900
+WAVE_1 := postgres seaweedfs
+WAVE_2 := kafka
+WAVE_3 := spark-master spark-worker
+WAVE_4 := hive-metastore schema-registry
+WAVE_5 := connect nifi trino
+
+LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0
+
+up: .env ## Démarre core + ml + orchestration + bi par vagues et attend qu'ils soient sains
+	@docker image inspect $(LOCAL_IMAGES) >/dev/null 2>&1 || $(MAKE) build
+	@for wave in "$(WAVE_1)" "$(WAVE_2)" "$(WAVE_3)" "$(WAVE_4)" "$(WAVE_5)"; do \
+	  echo ">>> vague : $$wave"; \
+	  $(DC) $(CORE_PROFILES) up -d --no-build --wait --wait-timeout $(WAVE_TIMEOUT) $$wave || exit 1; \
+	done
+	$(DC) $(CORE_PROFILES) up -d --no-build
 	$(PY) scripts/status.py --wait 600 $(CORE_PROFILES)
 
-up-all: .env ## Comme up, plus le profil gov (OpenMetadata)
-	$(DC) $(ALL_PROFILES) up -d --build
+up-all: up ## Comme up, plus le profil gov (OpenMetadata)
+	$(DC) $(ALL_PROFILES) up -d --no-build
 	$(PY) scripts/status.py --wait 900 $(ALL_PROFILES)
 
 down: .env ## Arrête tout (les volumes sont conservés)

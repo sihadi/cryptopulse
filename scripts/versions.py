@@ -44,10 +44,13 @@ def main() -> int:
     v = load_versions()
     # (libellé, service, commande, regex d'extraction, version attendue)
     checks = [
-        ("Apache Spark", "spark-master", "/opt/spark/bin/spark-submit --version 2>&1", r"version (\d+\.\d+\.\d+)", v["spark"]),
+        ("Apache Spark", "spark-master", "/opt/spark/bin/spark-submit --version 2>&1",
+         r"version (\d+\.\d+\.\d+)", v["spark"]),
         ("Delta Lake (jar)", "spark-master", "ls /opt/spark/jars", r"delta-spark_4\.2_2\.13-([\d.]+)\.jar", v["delta"]),
-        ("spark-sql-kafka (jar)", "spark-master", "ls /opt/spark/jars", r"spark-sql-kafka-0-10_2\.13-([\d.]+)\.jar", v["spark"]),
-        ("OpenLineage Spark (jar)", "spark-master", "ls /opt/spark/jars", r"openlineage-spark_2\.13-([\d.]+)\.jar", "1.55.0"),
+        ("spark-sql-kafka (jar)", "spark-master", "ls /opt/spark/jars",
+         r"spark-sql-kafka-0-10_2\.13-([\d.]+)\.jar", v["spark"]),
+        ("OpenLineage Spark (jar)", "spark-master", "ls /opt/spark/jars",
+         r"openlineage-spark_2\.13-([\d.]+)\.jar", "1.55.0"),
         ("hadoop-aws = Hadoop embarqué", "spark-master",
          "echo aws=$(ls /opt/spark/jars | grep -o 'hadoop-aws-[0-9.]*[0-9]') embarque=$(cat /opt/spark/HADOOP_VERSION)",
          r"aws=hadoop-aws-([\d.]+) embarque=\1$", None),
@@ -61,8 +64,8 @@ def main() -> int:
         ("Apache NiFi", "nifi", "ls /opt/nifi", r"nifi-(\d+\.\d+\.\d+)", tag(v["nifi_image"])),
         ("PostgreSQL", "postgres", "postgres --version", r"\(PostgreSQL\) (\d+)", tag(v["postgres_image"])),
         ("SeaweedFS", "seaweedfs", "weed version", r"(\d+\.\d+)", tag(v["seaweedfs_image"])),
-        ("Hive Metastore", "hive-metastore", "ls /opt/hive/lib", r"hive-standalone-metastore[\w-]*?-(\d+\.\d+\.\d+)\.jar",
-         "4.2.0"),
+        ("Hive Metastore", "hive-metastore", "ls /opt/hive/lib",
+         r"hive-standalone-metastore[\w-]*?-(\d+\.\d+\.\d+)\.jar", "4.2.0"),
         ("Trino", "trino", "trino --execute 'SELECT version()'", r'"?(\d+)"?', tag(v["trino_image"])),
     ]
     running = running_services()

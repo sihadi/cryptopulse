@@ -8,11 +8,11 @@ x-s3-etl-env: &s3-etl-env
   AWS_REGION: us-east-1
   S3_ENDPOINT: ${S3_ENDPOINT}
 
+# Image Spark maison : construite par le seul service spark-master (deux builds parallèles
+# de la même image se corrompent : « unknown blob »). Les autres services la réutilisent.
 x-spark-common: &spark-common
   image: cryptopulse/spark:4.2.1
-  build:
-    context: .
-    dockerfile: docker/spark/Dockerfile
+  pull_policy: never
   volumes:
     - ./:/opt/cryptopulse
   environment:
@@ -56,7 +56,7 @@ services:
       interval: 15s
       timeout: 10s
       retries: 10
-      start_period: 30s
+      start_period: 300s
 
   schema-registry:
     image: confluentinc/cp-schema-registry:8.1.0
@@ -68,13 +68,16 @@ services:
       SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
       SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
       SCHEMA_REGISTRY_HEAP_OPTS: -Xms256m -Xmx512m
+      # disque lent (Q-12) : l'élection du leader via Kafka peut dépasser le défaut de 60 s
+      SCHEMA_REGISTRY_KAFKASTORE_INIT_TIMEOUT_MS: "300000"
+    restart: on-failure:5
     mem_limit: 768m
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8081/subjects > /dev/null"]
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 30s
+      start_period: 600s
 
   connect:
     image: quay.io/debezium/connect:3.7
@@ -98,7 +101,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 12
-      start_period: 45s
+      start_period: 600s
 
   nifi:
     image: apache/nifi:2.13.0
@@ -122,7 +125,7 @@ services:
       interval: 20s
       timeout: 10s
       retries: 15
-      start_period: 120s
+      start_period: 600s
 
   # ------------------------------------------------------------------ core : stockage
   postgres:
@@ -143,6 +146,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 300s  # initdb lent sur disque externe USB (voir OPEN_QUESTIONS Q-12)
 
   seaweedfs:
     image: chrislusf/seaweedfs:4.48
@@ -205,11 +209,14 @@ services:
       interval: 15s
       timeout: 5s
       retries: 15
-      start_period: 60s
+      start_period: 600s
 
   # ------------------------------------------------------------------ core : traitement
   spark-master:
     <<: *spark-common
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
     profiles: [core]
     hostname: spark-master
     command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
@@ -221,7 +228,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 20s
+      start_period: 600s
 
   spark-worker:
     <<: *spark-common
@@ -233,11 +240,12 @@ services:
               "--memory", "${SPARK_WORKER_MEMORY:-4g}", "--cores", "${SPARK_WORKER_CORES:-2}"]
     mem_limit: 5g
     healthcheck:
-      test: ["CMD-SHELL", "curl -fs http://localhost:8081/json/ | grep -q ALIVE"]
+      # le JSON du worker n'a pas de champ status : sain = enregistré auprès d'un master
+      test: ["CMD-SHELL", "curl -fs http://localhost:8081/json/ | grep -q 'spark://spark-master:7077'"]
       interval: 15s
       timeout: 5s
       retries: 10
-      start_period: 20s
+      start_period: 600s
 
   # ------------------------------------------------------------------ bi : SQL de restitution
   trino:
@@ -257,7 +265,7 @@ services:
       interval: 15s
       timeout: 10s
       retries: 15
-      start_period: 45s
+      start_period: 600s
 
   # ------------------------------------------------------------------ tools : tests et CI locale
   dev:
