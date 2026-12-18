@@ -14,3 +14,4 @@ pyarrow==21.0.0
 # Ingestion (tests unitaires de ingestion/ dans le conteneur dev ; mêmes versions que ingestion/ws_gateway)
 confluent-kafka==2.16.2
 prometheus-client==0.27.0
+faker==40.83.0

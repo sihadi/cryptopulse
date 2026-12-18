@@ -138,8 +138,22 @@ services:
       OFFSET_STORAGE_REPLICATION_FACTOR: 1
       STATUS_STORAGE_REPLICATION_FACTOR: 1
       HEAP_OPTS: -Xms256m -Xmx768m
+      # Secrets du connecteur lus dans l'environnement du worker (`${env:POSTGRES_PASSWORD}` dans
+      # connect/debezium-clients.json) : aucun mot de passe dans Git ni dans l'API Connect (Q-24).
+      # Seul le connecteur PostgreSQL est chargé : l'image en embarque une dizaine (~1 min chacun sur disque lent).
+      # plugin.path désigne un dossier PARENT de plugins : on y lie uniquement debezium-connector-postgres.
+      CONNECT_PLUGIN_PATH: /tmp/connect-plugins
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     # disque lent (Q-12) : si Kafka n'est pas encore joignable, Connect s'arrête (« Timed out waiting for a node
     # assignment ») ; on le relance au lieu de le laisser arrêté (Q-20).
+    entrypoint:
+      - bash
+      - -c
+      - mkdir -p /tmp/connect-plugins && ln -sfn /kafka/connect/debezium-connector-postgres /tmp/connect-plugins/ && exec /docker-entrypoint.sh start
     restart: on-failure:5
     mem_limit: 1g
     healthcheck:
@@ -148,6 +162,45 @@ services:
       timeout: 5s
       retries: 12
       start_period: 600s
+
+  connect-init:
+    # Enregistre (PUT idempotent) le connecteur Debezium clients/orders/positions -> cdc.public.*, puis s'arrête.
+    image: quay.io/debezium/connect:3.7
+    profiles: [core]
+    depends_on:
+      connect: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    entrypoint:
+      - bash
+      - -c
+      - >-
+        for i in $$(seq 1 180); do curl -fsS -o /dev/null http://connect:8083/connectors && break;
+        echo "attente de l'API Connect ($$i/180)"; sleep 10; done;
+        curl -fsS -X PUT -H 'Content-Type: application/json' --data @/cryptopulse/connect/debezium-clients.json
+        http://connect:8083/connectors/cryptopulse-clients/config && echo &&
+        sleep 20 && curl -sS http://connect:8083/connectors/cryptopulse-clients/status
+    volumes:
+      - ./connect:/cryptopulse/connect:ro
+    restart: "no"
+
+  order-simulator:
+    # Clients Faker (50 000 au premier démarrage) puis ~20 ordres/s au prix Binance réel (CAHIER_DES_CHARGES.md 6.3).
+    image: cryptopulse/order-simulator:0.1.0
+    build:
+      context: .
+      dockerfile: ingestion/order_simulator/Dockerfile
+    profiles: [core]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      N_CLIENTS: ${N_CLIENTS:-50000}
+      ORDERS_PER_SECOND: ${ORDERS_PER_SECOND:-20}
+    restart: unless-stopped
+    mem_limit: 256m
 
   nifi:
     image: apache/nifi:2.13.0

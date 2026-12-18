@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from cryptopulse.envelope import (
+    CDC_TOPICS,
     ENVELOPE_FIELDS,
     RAW_TOPICS,
     make_envelope,
@@ -76,5 +77,5 @@ def test_topic_routing():
 def test_create_topics_script_matches_raw_topics():
     script = (REPO_ROOT / "docker/kafka/create-topics.sh").read_text(encoding="utf-8")
     topics = re.search(r'^TOPICS="([^"]+)"', script, re.M).group(1).split()
-    assert tuple(topics) == RAW_TOPICS
+    assert tuple(topics) == RAW_TOPICS + CDC_TOPICS
     assert "--partitions 3" in script and "retention.ms=604800000" in script

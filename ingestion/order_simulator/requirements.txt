@@ -1,0 +1,4 @@
+# Simulateur clients / ordres / positions (épinglé ; mêmes versions que docker/spark/requirements.txt)
+psycopg[binary]==3.2.9
+faker==40.83.0
+requests==2.32.4

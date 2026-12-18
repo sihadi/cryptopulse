@@ -36,7 +36,7 @@ WAVE_3 := spark-master spark-worker
 WAVE_4 := hive-metastore schema-registry
 WAVE_5 := connect nifi trino
 
-LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0 cryptopulse/ws-gateway:0.1.0
+LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0 cryptopulse/ws-gateway:0.1.0 cryptopulse/order-simulator:0.1.0
 
 up: .env ## Démarre core + ml + orchestration + bi par vagues et attend qu'ils soient sains
 	@docker image inspect $(LOCAL_IMAGES) >/dev/null 2>&1 || $(MAKE) build

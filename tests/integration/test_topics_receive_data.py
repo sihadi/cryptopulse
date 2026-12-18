@@ -1,4 +1,4 @@
-"""P1 — Chaque topic `raw.*` reçoit au moins un message en 60 s (CAHIER_DES_CHARGES.md section 9 ; EX-01).
+"""P1 — Chaque topic `raw.*` et `cdc.*` reçoit au moins un message en 60 s (CAHIER_DES_CHARGES.md section 9 ; EX-01).
 
 Exception : `raw.sentiment` (Fear & Greed, publié par NiFi toutes les heures) — on accepte son dernier message
 s'il a moins de 2 h (OPEN_QUESTIONS Q-17).
@@ -17,7 +17,7 @@ import uuid
 import pytest
 
 from cryptopulse.config import Settings
-from cryptopulse.envelope import ENVELOPE_FIELDS, RAW_TOPICS
+from cryptopulse.envelope import CDC_TOPICS, ENVELOPE_FIELDS, RAW_TOPICS
 
 pytestmark = pytest.mark.topics
 
@@ -70,3 +70,12 @@ def test_topic_receives_data(topic):
     envelope = json.loads(msg.value())
     assert set(envelope) == set(ENVELOPE_FIELDS)  # l'ordre des champs JSON ne fait pas partie du contrat
     assert msg.key().decode() == envelope["symbol"]
+
+
+@pytest.mark.parametrize("topic", CDC_TOPICS)
+def test_cdc_topic_receives_data(topic):
+    """Debezium (format natif, pas l'enveloppe 5.1) : l'order-simulator écrit en continu dans les trois tables."""
+    msg = _first_message(topic, WAIT_SECONDS)
+    assert msg is not None, f"aucun message sur {topic} en {WAIT_SECONDS} s"
+    if msg.value() is not None:  # tombstone après suppression
+        assert {"before", "after", "op", "source"} <= set(json.loads(msg.value()))

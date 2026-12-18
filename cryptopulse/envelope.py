@@ -31,6 +31,10 @@ RAW_TOPICS = (
     "raw.gold.spot",
     "raw.sentiment",
 )
+# Topics CDC écrits par Debezium (topic.prefix=cdc, schéma public) : format Debezium natif (before/after/op/source),
+# sans l'enveloppe 5.1 ; le contexte (source=postgres, source_type=cdc) est ajouté en Bronze.
+CDC_TABLES = ("clients", "orders", "positions")
+CDC_TOPICS = tuple(f"cdc.public.{t}" for t in CDC_TABLES)
 TOPIC_PARTITIONS = 3
 TOPIC_RETENTION_MS = 7 * 24 * 3600 * 1000
 
