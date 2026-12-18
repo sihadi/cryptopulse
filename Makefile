@@ -13,7 +13,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: help env build up up-all down status versions test itest ci stream stream-stop backfill demo clean logs $(ITEST_WORDS)
+.PHONY: help env build up up-all down status versions test itest ci stream stream-stop nifi-flows backfill demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -68,6 +68,9 @@ itest: .env ## Tests d'intégration contre le compose démarré (filtre : -k smo
 
 ci: test ## CI locale : validation du compose + ruff + tests unitaires
 	$(DC) $(ALL_PROFILES) --profile tools config --quiet && echo "docker-compose.yml valide"
+
+nifi-flows: .env ## Déploie les flux NiFi de polling REST (nifi/flows/rest_polling.json) ; NiFi doit être sain
+	$(PY) scripts/nifi_flows.py deploy
 
 stream: .env ## Démarre les requêtes Structured Streaming (bronze-stream) sur le socle démarré
 	$(DC) $(CORE_PROFILES) --profile streaming up -d --no-build bronze-stream
