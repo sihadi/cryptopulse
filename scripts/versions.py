@@ -28,11 +28,18 @@ def running_services() -> set[str]:
     return set(out.split())
 
 
+# Disque Docker lent (OPEN_QUESTIONS Q-12) : `spark-submit --version` peut dépasser 2 min.
+EXEC_TIMEOUT = 600
+
+
 def sh(service: str, command: str) -> str:
-    res = subprocess.run(
-        ["docker", "compose", "--env-file", ".env", "exec", "-T", service, "sh", "-c", command],
-        capture_output=True, text=True, cwd=ROOT, timeout=120,
-    )
+    try:
+        res = subprocess.run(
+            ["docker", "compose", "--env-file", ".env", "exec", "-T", service, "sh", "-c", command],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=ROOT, timeout=EXEC_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired:
+        return f"(pas de réponse en {EXEC_TIMEOUT} s)"
     return (res.stdout + res.stderr).strip()
 
 

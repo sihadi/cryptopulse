@@ -108,6 +108,9 @@ services:
       OFFSET_STORAGE_REPLICATION_FACTOR: 1
       STATUS_STORAGE_REPLICATION_FACTOR: 1
       HEAP_OPTS: -Xms256m -Xmx768m
+    # disque lent (Q-12) : si Kafka n'est pas encore joignable, Connect s'arrête (« Timed out waiting for a node
+    # assignment ») ; on le relance au lieu de le laisser arrêté (Q-20).
+    restart: on-failure:5
     mem_limit: 1g
     healthcheck:
       test: ["CMD-SHELL", "curl -fs http://localhost:8083/ > /dev/null"]
@@ -119,6 +122,16 @@ services:
   nifi:
     image: apache/nifi:2.13.0
     profiles: [core]
+    # Pont Python désactivé (Q-20) : sur disque lent il ne répond pas à temps (« Failed to start Python Bridge ») et
+    # NiFi s'arrête. Les flux du projet (InvokeHTTP -> JoltTransformJSON -> PublishKafka) n'utilisent aucun processeur
+    # Python. start.sh de l'image décommente nifi.python.command : on lance une copie sans cette ligne.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        sed -i 's/^nifi.python.command=/#nifi.python.command=/' conf/nifi.properties &&
+        sed '/uncomment "nifi.python.command"/d' ../scripts/start.sh > /tmp/start.sh &&
+        exec bash /tmp/start.sh
     depends_on:
       kafka: { condition: service_healthy }
     environment:
@@ -128,13 +141,20 @@ services:
       SINGLE_USER_CREDENTIALS_PASSWORD: ${NIFI_PASSWORD}
       NIFI_JVM_HEAP_INIT: 512m
       NIFI_JVM_HEAP_MAX: 1g
+      # disque lent (Q-12) : Jetty abandonne le scan des annotations d'une webapp après 60 s par défaut ; la webapp
+      # « content viewer » ne démarre pas et NiFi s'arrête (NullPointerException webContentViewerServletContext).
+      # Variable lue par la JVM de NiFi lancée par le bootstrap (Q-20).
+      JAVA_TOOL_OPTIONS: -Dorg.eclipse.jetty.annotations.maxWait=900
     ports:
       - "8443:8443"
     volumes:
       - ./nifi/flows:/opt/cryptopulse/nifi/flows:ro
     mem_limit: 1536m
     healthcheck:
-      test: ["CMD-SHELL", "curl -ks -o /dev/null -w '%{http_code}' https://localhost:8443/nifi-api/access/config | grep -q 200"]
+      # NiFi écoute sur l'adresse du conteneur (pas sur 127.0.0.1) et son certificat couvre « localhost » : on vise
+      # l'adresse du conteneur avec le nom localhost. /access/config exige une authentification (401) ;
+      # /authentication/configuration répond 200 sans jeton (Q-20).
+      test: ["CMD-SHELL", "curl -ks --resolve localhost:8443:$$(hostname -i | cut -d' ' -f1) -o /dev/null -w '%{http_code}' https://localhost:8443/nifi-api/authentication/configuration | grep -q 200"]
       interval: 20s
       timeout: 10s
       retries: 15
