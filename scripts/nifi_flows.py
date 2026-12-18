@@ -237,7 +237,7 @@ def export(nifi: Nifi, gid: str) -> None:
     flow = nifi.call("GET", f"/process-groups/{gid}/download", params={"includeReferencedServices": "true"})
     data = json.loads(flow) if isinstance(flow, str) else flow
     FLOW_FILE.parent.mkdir(parents=True, exist_ok=True)
-    FLOW_FILE.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    FLOW_FILE.write_bytes((json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode())  # LF sous Windows aussi
     print("exporté :", FLOW_FILE.relative_to(ROOT))
 
 
