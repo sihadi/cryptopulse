@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 
-ONE_SHOT = {"s3-init", "kafka-init", "airflow-init"}
+ONE_SHOT = {"s3-init", "kafka-init", "connect-init", "airflow-init"}
 
 
 def compose_ps(profile_args: list[str]) -> list[dict]:
