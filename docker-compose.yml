@@ -15,6 +15,8 @@ x-spark-common: &spark-common
   pull_policy: never
   volumes:
     - ./:/opt/cryptopulse
+    # réglages Spark lus depuis le dépôt (sans rebuild de l'image) ; l'image en garde une copie par défaut
+    - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
   environment:
     <<: *s3-etl-env
     POSTGRES_USER: ${POSTGRES_USER}

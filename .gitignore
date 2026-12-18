@@ -26,3 +26,6 @@ sources_report.json
 .idea/
 .vscode/
 *.swp
+
+# Client Hive 4.1 téléchargé par Maven (docker/spark/hive-client-pom.xml)
+.hive-client/

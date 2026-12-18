@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Client Hive Metastore 4.1 pour Spark 4.2.1 (spark.sql.hive.metastore.jars=path, OPEN_QUESTIONS Q-05).
+     Mêmes artefacts, versions et exclusions que le mode `maven` de Spark (HiveVersion v4_1), mais téléchargés une
+     fois par Maven, en parallèle :
+       mvn -q -f docker/spark/hive-client-pom.xml dependency:copy-dependencies -DoutputDirectory=../../.hive-client
+     (depuis la racine du dépôt ; .hive-client/ est ignoré par Git). -->
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>cryptopulse</groupId>
+  <artifactId>hive-metastore-client</artifactId>
+  <version>4.1.0</version>
+  <packaging>pom</packaging>
+  <properties>
+    <hive.version>4.1.0</hive.version>
+    <hadoop.version>3.5.0</hadoop.version> <!-- = Hadoop embarqué dans Spark 4.2.1 (/opt/spark/HADOOP_VERSION) -->
+  </properties>
+  <dependencies>
+    <dependency><groupId>org.apache.hive</groupId><artifactId>hive-metastore</artifactId><version>${hive.version}</version>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>hadoop-*</artifactId></exclusion></exclusions></dependency>
+    <dependency><groupId>org.apache.hive</groupId><artifactId>hive-exec</artifactId><version>${hive.version}</version>
+      <exclusions>
+        <exclusion><groupId>org.apache.calcite</groupId><artifactId>calcite-core</artifactId></exclusion>
+        <exclusion><groupId>org.apache.calcite</groupId><artifactId>calcite-druid</artifactId></exclusion>
+        <exclusion><groupId>org.apache.calcite.avatica</groupId><artifactId>avatica</artifactId></exclusion>
+        <exclusion><groupId>net.hydromatic</groupId><artifactId>aggdesigner-algorithm</artifactId></exclusion>
+        <exclusion><groupId>org.apache.curator</groupId><artifactId>*</artifactId></exclusion>
+        <exclusion><groupId>org.pentaho</groupId><artifactId>pentaho-aggdesigner-algorithm</artifactId></exclusion>
+        <exclusion><groupId>org.apache.hive</groupId><artifactId>hive-vector-code-gen</artifactId></exclusion>
+        <exclusion><groupId>org.apache.hadoop</groupId><artifactId>*</artifactId></exclusion>
+      </exclusions></dependency>
+    <dependency><groupId>org.apache.hive</groupId><artifactId>hive-common</artifactId><version>${hive.version}</version>
+      <exclusions><exclusion><groupId>org.apache.hadoop</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <dependency><groupId>org.apache.hive</groupId><artifactId>hive-serde</artifactId><version>${hive.version}</version>
+      <exclusions><exclusion><groupId>org.apache.hadoop</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <!-- Hadoop : même version que Spark (classes partagées), plus hadoop-hdfs comme le mode maven de Spark -->
+    <dependency><groupId>org.apache.hadoop</groupId><artifactId>hadoop-client-api</artifactId><version>${hadoop.version}</version></dependency>
+    <dependency><groupId>org.apache.hadoop</groupId><artifactId>hadoop-client-runtime</artifactId><version>${hadoop.version}</version></dependency>
+    <dependency><groupId>org.apache.hadoop</groupId><artifactId>hadoop-hdfs</artifactId><version>3.4.1</version>
+      <exclusions><exclusion><groupId>*</groupId><artifactId>*</artifactId></exclusion></exclusions></dependency>
+    <!-- Dépendances ajoutées par Spark (HiveVersion v4_1, versions relevées dans sa résolution) -->
+    <dependency><groupId>org.springframework</groupId><artifactId>spring-core</artifactId><version>5.3.39</version></dependency>
+    <dependency><groupId>org.springframework</groupId><artifactId>spring-jdbc</artifactId><version>5.3.39</version></dependency>
+    <dependency><groupId>org.antlr</groupId><artifactId>antlr4-runtime</artifactId><version>4.9.3</version></dependency>
+    <dependency><groupId>org.apache.derby</groupId><artifactId>derby</artifactId><version>10.14.1.0</version></dependency>
+  </dependencies>
+</project>
