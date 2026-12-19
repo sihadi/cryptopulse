@@ -5,3 +5,4 @@
 *.jpg binary
 *.docx binary
 *.pdf binary
+scripts/stop.cmd text eol=crlf

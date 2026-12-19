@@ -1,5 +1,5 @@
 # CryptoPulse — commandes du projet (à lancer depuis WSL2 / Linux / macOS).
-#   make up | up-all | down | status | versions | test | itest | backfill | demo | clean
+#   make up | up-all | stop | start | down | status | versions | test | itest | backfill | demo | clean
 # Filtre des tests d'intégration : `make itest -k smoke` (forme du brief) ou `make itest K=smoke`.
 
 SHELL := /bin/bash
@@ -13,7 +13,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: help env build up up-all down status versions test itest ci stream stream-stop nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+.PHONY: help env build up up-all stop start down status versions test itest ci stream stream-stop nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -27,25 +27,31 @@ env: ## Crée .env depuis .env.example (à compléter ensuite)
 build: .env ## Construit les images locales (Spark, Hive Metastore)
 	$(DC) --profile core build
 
-# Démarrage échelonné (disque Docker lent, cf. OPEN_QUESTIONS Q-12) : chaque vague attend
-# que ses services soient sains avant de lancer la suivante, pour limiter la contention disque.
+# Démarrage échelonné (disque Docker lent, cf. OPEN_QUESTIONS Q-12, Q-36) : seule la chaîne
+# critique (stockage -> Kafka -> Spark -> métastore) est attendue vague par vague ; Schema Registry,
+# Connect, NiFi, Trino et le reste démarrent ensuite en arrière-plan, sans bloquer la commande.
 WAVE_TIMEOUT ?= 900
 WAVE_1 := postgres seaweedfs
 WAVE_2 := kafka
 WAVE_3 := spark-master spark-worker
-WAVE_4 := hive-metastore schema-registry
-WAVE_5 := connect nifi trino
+WAVE_4 := hive-metastore
 
 LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0 cryptopulse/ws-gateway:0.1.0 cryptopulse/order-simulator:0.1.0
 
-up: .env ## Démarre core + ml + orchestration + bi par vagues et attend qu'ils soient sains
+up: .env ## Démarre core + ml + orchestration + bi : attend la chaîne critique, lance le reste en fond
 	@docker image inspect $(LOCAL_IMAGES) >/dev/null 2>&1 || $(MAKE) build
-	@for wave in "$(WAVE_1)" "$(WAVE_2)" "$(WAVE_3)" "$(WAVE_4)" "$(WAVE_5)"; do \
+	@for wave in "$(WAVE_1)" "$(WAVE_2)" "$(WAVE_3)" "$(WAVE_4)"; do \
 	  echo ">>> vague : $$wave"; \
 	  $(DC) $(CORE_PROFILES) up -d --no-build --wait --wait-timeout $(WAVE_TIMEOUT) $$wave || exit 1; \
 	done
 	$(DC) $(CORE_PROFILES) up -d --no-build
-	$(PY) scripts/status.py --wait 600 $(CORE_PROFILES)
+	@echo ">>> chaîne critique prête ; NiFi, Connect et Trino finissent de démarrer en fond (make status)"
+
+stop: .env ## Arrêt propre en gardant les conteneurs : à lancer avant d'éteindre le PC (Q-36)
+	$(DC) $(ALL_PROFILES) --profile streaming stop
+
+start: .env ## Redémarre après un make stop (mêmes vagues que up)
+	@$(MAKE) --no-print-directory up
 
 up-all: up ## Comme up, plus le profil gov (OpenMetadata)
 	$(DC) $(ALL_PROFILES) up -d --no-build
