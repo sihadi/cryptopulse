@@ -43,5 +43,6 @@ markers = [
     "cdc: test d'intégration P1 (PostgreSQL -> Debezium -> cdc.public.*)",
     "bronze: test d'intégration P2 (Kafka -> bronze.market_events sans perte)",
     "dukascopy: test P2 (ticks Dukascopy XAU vs gold-api, écart < 1 %)",
+    "silver: test d'intégration P3 (quarantaine < 30 s, aucune PII dans silver.clients)",
 ]
 addopts = "-p no:cacheprovider"

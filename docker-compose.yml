@@ -410,6 +410,18 @@ services:
     restart: unless-stopped
     mem_limit: 1536m
 
+  silver-stream:
+    <<: *spark-common
+    profiles: [streaming]
+    stop_grace_period: 90s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    depends_on:
+      spark-master: { condition: service_healthy }
+      hive-metastore: { condition: service_healthy }
+    # Great Expectations (driver seulement) vient de .pydeps tant que l'image n'est pas reconstruite (Q-35).
+    command: ["sh", "-c", "PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps exec python /opt/cryptopulse/spark/jobs/silver_stream.py"]
+    restart: unless-stopped
+    mem_limit: 1536m
+
   # Job ponctuel (profil batch) : archives data/landing → bronze.batch_* ; `make bronze-batch`, Airflow en P6.
   bronze-batch:
     <<: *spark-common

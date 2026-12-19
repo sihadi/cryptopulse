@@ -4,6 +4,8 @@
 
 SHELL := /bin/bash
 DC := docker compose --env-file .env
+# Conteneur dev avec les dépendances driver de .pydeps (Great Expectations, Q-35)
+DEV_PYTHONPATH := /opt/spark/python:/opt/cryptopulse:/opt/cryptopulse/.pydeps
 CORE_PROFILES := --profile core --profile ml --profile orchestration --profile bi
 ALL_PROFILES := $(CORE_PROFILES) --profile gov
 PY := python3
@@ -13,7 +15,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: help env build up up-all stop start down status versions test itest ci stream stream-stop nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+.PHONY: help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -67,10 +69,10 @@ versions: .env ## Versions réellement exécutées vs versions épinglées (vers
 	$(PY) scripts/versions.py
 
 test: .env ## ruff + tests unitaires (Spark local) dans le conteneur dev
-	$(DC) --profile tools run --rm --no-deps dev bash -c "ruff check --no-cache . && pytest tests/unit"
+	$(DC) --profile tools run --rm --no-deps -e PYTHONPATH=$(DEV_PYTHONPATH) dev bash -c "ruff check --no-cache . && pytest tests/unit"
 
 itest: .env ## Tests d'intégration contre le compose démarré (filtre : -k smoke ou K=smoke)
-	$(DC) --profile tools run --rm dev pytest tests/integration $(if $(K),-k "$(K)") -v
+	$(DC) --profile tools run --rm -e PYTHONPATH=$(DEV_PYTHONPATH) dev pytest tests/integration $(if $(K),-k "$(K)") -v
 
 ci: test ## CI locale : validation du compose + ruff + tests unitaires
 	$(DC) $(ALL_PROFILES) --profile tools config --quiet && echo "docker-compose.yml valide"
@@ -79,10 +81,13 @@ nifi-flows: .env ## Déploie les flux NiFi de polling REST (nifi/flows/rest_poll
 	$(PY) scripts/nifi_flows.py deploy
 
 stream: .env ## Démarre les requêtes Structured Streaming (bronze-stream) sur le socle démarré
-	$(DC) $(CORE_PROFILES) --profile streaming up -d --no-build bronze-stream
+	$(DC) $(CORE_PROFILES) --profile streaming up -d --no-build bronze-stream silver-stream
 
 stream-stop: .env ## Arrête les requêtes streaming (le checkpoint permet de reprendre sans perte)
-	$(DC) --profile streaming stop bronze-stream
+	$(DC) --profile streaming stop silver-stream bronze-stream
+
+inject-bad-event: .env ## P3 : trade invalide -> silver.quarantine en moins de 30 s (streams démarrés)
+	$(DC) --profile tools run --rm --no-deps dev python scripts/inject_bad_event.py
 
 MONTHS ?= 1
 backfill: .env ## Télécharge les MONTHS derniers mois complets d'archives (make backfill MONTHS=12)
