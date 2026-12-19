@@ -8,6 +8,7 @@ sur la clôture pendant la fermeture. En semaine, l'écart intègre au plus une 
 
 from __future__ import annotations
 
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -24,8 +25,9 @@ TOLERANCE = 0.01
 
 
 def _get(url: str) -> requests.Response:
+    """GET avec 6 essais et backoff (Dukascopy limite le débit et coupe parfois la connexion, Q-31)."""
     last: Exception | None = None
-    for _ in range(4):
+    for attempt in range(6):
         try:
             r = requests.get(url, headers=HEADERS, timeout=60)
             if r.status_code < 500 and r.status_code != 429:
@@ -33,6 +35,7 @@ def _get(url: str) -> requests.Response:
             last = RuntimeError(f"HTTP {r.status_code} sur {url}")
         except requests.RequestException as exc:
             last = exc
+        time.sleep(min(2 ** attempt, 30))
     raise last  # type: ignore[misc]
 
 
