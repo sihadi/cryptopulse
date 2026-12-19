@@ -24,6 +24,14 @@ WS_URLS = (
 )
 REST_TRADES_URL = os.environ.get("BINANCE_REST_URL", "https://data-api.binance.vision") + "/api/v3/trades"
 
+# Carnet (bookTicker) : ~700 messages/s à pleine vitesse, la majorité du volume Bronze (Q-22). On garde au plus
+# un meilleur bid/ask par symbole et par BOOK_MIN_INTERVAL_MS, et seulement pour BOOK_SYMBOLS : assez pour les
+# primes inter-plateformes et le spread à la minute (Gold), sans saturer le disque.
+BOOK_SYMBOLS = frozenset(s.strip().upper() for s in os.environ.get("BINANCE_BOOK_SYMBOLS", "BTCUSDT,ETHUSDT,PAXGUSDT")
+                         .split(",") if s.strip())
+BOOK_MIN_INTERVAL_MS = int(os.environ.get("BOOK_MIN_INTERVAL_MS", "1000"))
+_last_book_ms: dict[str, int] = {}
+
 
 def asset_class_of(symbol: str) -> str:
     return "gold" if symbol.upper() in GOLD_TOKENS else "crypto"
@@ -59,8 +67,19 @@ def parse_ws_message(message: dict) -> dict | None:
         return trade_envelope(symbol=data["s"], trade_id=data["t"], trade_ts=data["T"], payload=data,
                               source_type="ws")
     if message.get("stream", "").endswith("@bookTicker") or {"u", "s", "b", "a"} <= data.keys():
-        return book_envelope(data)
+        return book_envelope(data) if _keep_book(data["s"]) else None
     return None
+
+
+def _keep_book(symbol: str, now: int | None = None) -> bool:
+    """Échantillonnage du carnet : symbole suivi et dernier message gardé il y a au moins BOOK_MIN_INTERVAL_MS."""
+    if symbol.upper() not in BOOK_SYMBOLS:
+        return False
+    now = now_ms() if now is None else now
+    if now - _last_book_ms.get(symbol, -BOOK_MIN_INTERVAL_MS) < BOOK_MIN_INTERVAL_MS:
+        return False
+    _last_book_ms[symbol] = now
+    return True
 
 
 def parse_rest_trade(symbol: str, trade: dict) -> dict:

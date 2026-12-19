@@ -16,6 +16,20 @@ def _topic(env):
     return topic_for(env["asset_class"], env["event_type"], env["source"])
 
 
+@pytest.fixture(autouse=True)
+def _reset_book_sampling():
+    binance._last_book_ms.clear()
+
+
+def test_binance_book_is_sampled_per_symbol():
+    """Q-22 : au plus un bookTicker par symbole et par seconde, seulement pour les symboles suivis."""
+    assert binance._keep_book("BTCUSDT", now=10_000)
+    assert not binance._keep_book("BTCUSDT", now=10_500)
+    assert binance._keep_book("ETHUSDT", now=10_500)
+    assert binance._keep_book("BTCUSDT", now=11_000)
+    assert not binance._keep_book("SOLUSDT", now=20_000)  # pas dans BINANCE_BOOK_SYMBOLS par défaut
+
+
 def test_binance_book_ticker_goes_to_book_topic():
     msg = {"stream": "btcusdt@bookTicker",
            "data": {"u": 105658977281, "s": "BTCUSDT", "b": "45600.1", "B": "1.2", "a": "45600.2", "A": "0.5"}}
