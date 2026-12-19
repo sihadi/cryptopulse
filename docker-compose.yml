@@ -69,8 +69,10 @@ services:
     mem_limit: 1536m
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
-      interval: 15s
-      timeout: 10s
+      # L'outil de contrôle est une JVM : sur le disque lent chargé (Q-12), son seul démarrage dépasse 10 s alors
+      # que le broker répond (mesuré : 1 min 54 pour kafka-topics --list, dont 6 s de CPU).
+      interval: 30s
+      timeout: 90s
       retries: 10
       start_period: 300s
 
