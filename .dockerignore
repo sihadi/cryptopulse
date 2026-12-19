@@ -1,0 +1,10 @@
+# Contexte de construction réduit aux fichiers copiés par les Dockerfiles (gain de temps sur le disque lent, Q-12)
+.git
+data/
+.pydeps/
+.hive-client/
+.ivy2/
+C:/
+**/__pycache__
+.pytest_cache
+.env

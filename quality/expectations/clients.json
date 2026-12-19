@@ -1,0 +1,70 @@
+{
+  "table": "clients",
+  "version": "1.0.0",
+  "expectations": [
+    {
+      "rule": "event_id_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "event_id"
+      }
+    },
+    {
+      "rule": "client_pseudo_id_hex64",
+      "type": "expect_column_values_to_match_regex",
+      "kwargs": {
+        "column": "client_pseudo_id",
+        "regex": "^[0-9a-f]{64}$"
+      }
+    },
+    {
+      "rule": "client_pseudo_id_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "client_pseudo_id"
+      }
+    },
+    {
+      "rule": "no_pii_columns",
+      "type": "expect_table_columns_to_match_set",
+      "kwargs": {
+        "column_set": [
+          "client_pseudo_id",
+          "country",
+          "age_band",
+          "risk_profile",
+          "created_at",
+          "updated_at",
+          "is_deleted",
+          "event_ts",
+          "event_id",
+          "_source",
+          "_source_type",
+          "_kafka_topic",
+          "_kafka_partition",
+          "_kafka_offset",
+          "_ingest_ts",
+          "_bronze_ts",
+          "_silver_ts",
+          "_pipeline_run_id",
+          "raw"
+        ],
+        "exact_match": true
+      }
+    },
+    {
+      "rule": "risk_profile_allowed",
+      "type": "expect_column_values_to_be_in_set",
+      "kwargs": {
+        "column": "risk_profile",
+        "value_set": [
+          "conservative",
+          "balanced",
+          "aggressive"
+        ],
+        "row_condition": "is_deleted = false",
+        "condition_parser": "spark"
+      }
+    }
+  ]
+}

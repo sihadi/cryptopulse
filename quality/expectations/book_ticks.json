@@ -1,0 +1,54 @@
+{
+  "table": "book_ticks",
+  "version": "1.0.0",
+  "expectations": [
+    {
+      "rule": "event_id_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "event_id"
+      }
+    },
+    {
+      "rule": "bid_positive",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "bid",
+        "min_value": 0,
+        "strict_min": true
+      }
+    },
+    {
+      "rule": "ask_positive",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "ask",
+        "min_value": 0,
+        "strict_min": true
+      }
+    },
+    {
+      "rule": "event_ts_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "event_ts"
+      }
+    },
+    {
+      "rule": "bid_qty_non_negative",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "bid_qty",
+        "min_value": 0
+      }
+    },
+    {
+      "rule": "ask_qty_non_negative",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "ask_qty",
+        "min_value": 0
+      }
+    }
+  ]
+}

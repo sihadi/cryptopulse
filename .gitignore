@@ -32,3 +32,6 @@ sources_report.json
 
 # Archives historiques téléchargées (scripts/download_history.py)
 data/
+
+# Dépendances Python des drivers ajoutées sans reconstruire l image Spark (Q-35)
+.pydeps/

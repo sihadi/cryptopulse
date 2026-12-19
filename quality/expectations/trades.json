@@ -1,0 +1,106 @@
+{
+  "table": "trades",
+  "version": "1.1.0",
+  "expectations": [
+    {
+      "rule": "event_id_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "event_id"
+      }
+    },
+    {
+      "rule": "price_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "price"
+      }
+    },
+    {
+      "rule": "qty_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "qty"
+      }
+    },
+    {
+      "rule": "price_positive",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "price",
+        "min_value": 0,
+        "strict_min": true
+      }
+    },
+    {
+      "rule": "qty_positive",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "qty",
+        "min_value": 0,
+        "strict_min": true
+      }
+    },
+    {
+      "rule": "event_ts_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "event_ts"
+      }
+    },
+    {
+      "rule": "event_ts_not_in_future",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "ts_lag_s",
+        "min_value": -5
+      }
+    },
+    {
+      "rule": "symbol_allowed",
+      "type": "expect_column_values_to_be_in_set",
+      "kwargs": {
+        "column": "symbol",
+        "value_set": [
+          "BTCUSDT",
+          "ETHUSDT",
+          "SOLUSDT",
+          "PAXGUSDT",
+          "BTCUSD",
+          "ETHUSD",
+          "PAXGUSD",
+          "XAUUSDT",
+          "XAGUSDT"
+        ]
+      }
+    },
+    {
+      "rule": "exchange_allowed",
+      "type": "expect_column_values_to_be_in_set",
+      "kwargs": {
+        "column": "exchange",
+        "value_set": [
+          "binance",
+          "coinbase",
+          "kraken"
+        ]
+      }
+    },
+    {
+      "rule": "return_1s_below_20pct",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "ret_1s_abs",
+        "min_value": 0,
+        "max_value": 0.2
+      }
+    },
+    {
+      "rule": "event_id_unique_in_batch",
+      "type": "expect_column_values_to_be_unique",
+      "kwargs": {
+        "column": "event_id"
+      }
+    }
+  ]
+}
