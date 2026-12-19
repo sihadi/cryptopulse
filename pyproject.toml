@@ -42,5 +42,6 @@ markers = [
     "topics: test d'intégration P1 (chaque topic raw.* reçoit des messages)",
     "cdc: test d'intégration P1 (PostgreSQL -> Debezium -> cdc.public.*)",
     "bronze: test d'intégration P2 (Kafka -> bronze.market_events sans perte)",
+    "dukascopy: test P2 (ticks Dukascopy XAU vs gold-api, écart < 1 %)",
 ]
 addopts = "-p no:cacheprovider"

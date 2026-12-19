@@ -29,3 +29,6 @@ sources_report.json
 
 # Client Hive 4.1 téléchargé par Maven (docker/spark/hive-client-pom.xml)
 .hive-client/
+
+# Archives historiques téléchargées (scripts/download_history.py)
+data/
