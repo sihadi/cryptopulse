@@ -10,10 +10,10 @@ PY := python3
 
 # `make itest -k smoke` : make avale `-k` (keep-going) et voit `smoke` comme une cible ;
 # on récupère donc les mots qui suivent `itest` comme filtre pytest.
-ITEST_WORDS := smoke topics cdc bronze silver gold ml dag superset grafana openmetadata rgpd security
+ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: help env build up up-all down status versions test itest ci stream stream-stop nifi-flows backfill demo clean logs $(ITEST_WORDS)
+.PHONY: help env build up up-all down status versions test itest ci stream stream-stop nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -78,8 +78,12 @@ stream: .env ## Démarre les requêtes Structured Streaming (bronze-stream) sur 
 stream-stop: .env ## Arrête les requêtes streaming (le checkpoint permet de reprendre sans perte)
 	$(DC) --profile streaming stop bronze-stream
 
-backfill: .env ## Chargement de l'historique (disponible en P2)
-	@echo "backfill : implémenté en phase P2 (scripts/download_history.py)" >&2; exit 1
+MONTHS ?= 1
+backfill: .env ## Télécharge les MONTHS derniers mois complets d'archives (make backfill MONTHS=12)
+	$(PY) scripts/download_history.py --months $(MONTHS)
+
+bronze-batch: .env ## Charge les archives téléchargées dans bronze.batch_* + ops.batch_manifest (socle démarré)
+	$(DC) $(CORE_PROFILES) --profile batch run --rm --no-deps bronze-batch
 
 demo: .env ## Scénario de soutenance (disponible en P9)
 	@echo "demo : implémenté en phase P9" >&2; exit 1

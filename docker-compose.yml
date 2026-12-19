@@ -377,6 +377,17 @@ services:
     restart: unless-stopped
     mem_limit: 1536m
 
+  # Job ponctuel (profil batch) : archives data/landing → bronze.batch_* ; `make bronze-batch`, Airflow en P6.
+  bronze-batch:
+    <<: *spark-common
+    profiles: [batch]
+    depends_on:
+      spark-master: { condition: service_healthy }
+      hive-metastore: { condition: service_healthy }
+    command: ["python", "/opt/cryptopulse/spark/jobs/bronze_batch.py"]
+    restart: "no"
+    mem_limit: 1536m
+
   # ------------------------------------------------------------------ bi : SQL de restitution
   trino:
     image: trinodb/trino:484
