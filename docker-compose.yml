@@ -60,6 +60,9 @@ services:
       KAFKA_CONTROLLER_QUORUM_REQUEST_TIMEOUT_MS: "10000"
       KAFKA_CONTROLLER_QUORUM_FETCH_TIMEOUT_MS: "20000"
       KAFKA_CONTROLLER_QUORUM_ELECTION_TIMEOUT_MS: "10000"
+      # Au redémarrage, relire le journal de métadonnées dépasse les 60 s par défaut : le broker abandonnait
+      # (« unable to register with the controller quorum ») et il fallait le relancer à la main (Q-14).
+      KAFKA_INITIAL_BROKER_REGISTRATION_TIMEOUT_MS: "600000"
       KAFKA_HEAP_OPTS: -Xms512m -Xmx1g
     volumes:
       - kafka-data:/var/lib/kafka/data
