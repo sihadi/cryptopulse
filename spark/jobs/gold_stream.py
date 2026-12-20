@@ -52,17 +52,23 @@ def gold_writer(run_id: str):
     return write
 
 
+def start(spark, run_id: str):
+    """Démarre la requête speed Silver → Gold dans la session donnée (aussi utilisée par `scoring_stream.py`)."""
+    query = (spark.readStream.format("delta").option("maxFilesPerTrigger", os.environ.get("GOLD_MAX_FILES", "1000"))
+             .option("startingVersion", "latest").table("silver.trades")
+             .writeStream.queryName(QUERY).foreachBatch(gold_writer(run_id))
+             .option("checkpointLocation", checkpoint_location(QUERY)).trigger(processingTime=TRIGGER).start())
+    print(f"[gold_stream] démarré run_id={run_id} silver.trades -> gold.ohlcv_1m, gold.indicators_1m", flush=True)
+    return query
+
+
 def main() -> None:
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"gold_stream-{uuid.uuid4().hex[:12]}"
     spark = get_spark("cryptopulse-gold-stream", extra_conf={
         "spark.cores.max": os.environ.get("STREAM_CORES_MAX", "1"),
         "spark.executor.memory": os.environ.get("STREAM_EXECUTOR_MEMORY", "1g"),
     })
-    (spark.readStream.format("delta").option("maxFilesPerTrigger", os.environ.get("GOLD_MAX_FILES", "1000"))
-     .option("startingVersion", "latest").table("silver.trades")
-     .writeStream.queryName(QUERY).foreachBatch(gold_writer(run_id))
-     .option("checkpointLocation", checkpoint_location(QUERY)).trigger(processingTime=TRIGGER).start())
-    print(f"[gold_stream] démarré run_id={run_id} silver.trades -> gold.ohlcv_1m, gold.indicators_1m", flush=True)
+    start(spark, run_id)
     spark.streams.awaitAnyTermination()
 
 

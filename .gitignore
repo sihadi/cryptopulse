@@ -35,3 +35,4 @@ data/
 
 # Dépendances Python des drivers ajoutées sans reconstruire l image Spark (Q-35)
 .pydeps/
+.mlflowdeps/

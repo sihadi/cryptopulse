@@ -26,6 +26,8 @@ x-spark-common: &spark-common
     SPARK_MASTER_URL: spark://spark-master:7077
     TRINO_HOST: trino
     TRINO_PORT: "8080"
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    MLFLOW_DFS_TMP: s3a://checkpoints/mlflow_tmp  # modèles Spark lus/écrits par MLflow (P5)
 
 services:
   # ------------------------------------------------------------------ core : bus d'événements
@@ -422,6 +424,18 @@ services:
     restart: unless-stopped
     mem_limit: 1536m
 
+  # P5 : speed Silver → Gold (gold_stream) + scoring du champion MLflow chaque minute, dans UNE application Spark
+  # locale (le worker n'a que 2 cœurs, pris par bronze et silver) ; MLflow vient de .pydeps (Q-35, Q-39).
+  scoring-stream:
+    <<: *spark-common
+    profiles: [streaming]
+    stop_grace_period: 90s
+    depends_on:
+      hive-metastore: { condition: service_healthy }
+    command: ["sh", "-c", "PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps SPARK_MASTER_URL=local[2] exec python /opt/cryptopulse/spark/jobs/scoring_stream.py"]
+    restart: unless-stopped
+    mem_limit: 2500m
+
   # Job ponctuel (profil batch) : archives data/landing → bronze.batch_* ; `make bronze-batch`, Airflow en P6.
   bronze-batch:
     <<: *spark-common
@@ -456,12 +470,49 @@ services:
       start_period: 600s
       start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
 
+  # ------------------------------------------------------------------ ml : suivi des modèles
+  mlflow:
+    # Pas d'image dédiée : sur le disque de développement, l'export d'une image construite échoue après 2 h 30
+    # (« lease does not exist », Q-39). On réutilise l'image Spark (Python 3.12) et les paquets de
+    # docker/mlflow/requirements.txt installés une fois dans .mlflowdeps/ (`make mlflow-deps`, non versionné).
+    # docker/mlflow/Dockerfile reste la recette d'image pour une machine normale.
+    image: cryptopulse/spark:4.2.1
+    pull_policy: never
+    profiles: [ml]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 30s
+    depends_on:
+      postgres: { condition: service_healthy }
+      seaweedfs: { condition: service_healthy }
+    volumes:
+      - ./.mlflowdeps:/opt/mlflowdeps:ro
+    environment:
+      <<: *s3-etl-env
+      PYTHONPATH: /opt/mlflowdeps
+      MLFLOW_S3_ENDPOINT_URL: ${S3_ENDPOINT}
+    entrypoint: ["python", "-m", "mlflow"]
+    command: >-
+      server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/mlflow
+      --artifacts-destination s3://mlflow/artifacts --serve-artifacts
+      --allowed-hosts "*" --workers 1
+    ports:
+      - "${MLFLOW_HOST_PORT:-5000}:5000"   # UI MLflow (port hôte réglable : 5000 souvent déjà pris)
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 600s
+      start_interval: 5s
+
   # ------------------------------------------------------------------ tools : tests et CI locale
   dev:
     <<: *spark-common
     profiles: [tools]
     command: ["sleep", "infinity"]
-    mem_limit: 3g
+    mem_limit: ${DEV_MEM_LIMIT:-5g}
 
 volumes:
   kafka-data:

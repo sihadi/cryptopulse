@@ -1,0 +1,106 @@
+"""Scoring en continu du choc de volatilité (CAHIER_DES_CHARGES.md 6.7 ; EX-10, EX-20).
+
+Charge `models:/vol_shock_classifier@champion` au démarrage. Toutes les 60 s (source `rate`, `foreachBatch`) :
+relit 8 jours de `gold.ohlcv_1m` pour les symboles du modèle, construit les features avec le même code que
+l'entraînement (`ml.features.build_features`), garde la dernière minute close de chaque série, prédit, et écrit
+`gold.predictions_vol_shock` (une ligne par symbole × minute, avec la version du modèle et le run MLflow).
+`alert_level` : vert < 0,4 ≤ orange < 0,7 ≤ rouge. Par défaut la même session lance aussi `gold_stream` (Silver →
+Gold) : une seule application Spark au lieu de deux sur cette machine (Q-39). `serving.live_predictions` arrive en P7.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import uuid
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from pyspark.ml.functions import vector_to_array
+from pyspark.sql import DataFrame, Window
+from pyspark.sql import functions as F
+
+from cryptopulse.config import checkpoint_location, get_spark
+from cryptopulse.delta_io import ensure_table, upsert
+from ml.features import FEATURE_COLUMNS, TRAIN_SYMBOLS, build_features
+from ml.train import MODEL_NAME
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+QUERY = "scoring_stream"
+LOOKBACK_DAYS = int(os.environ.get("SCORING_LOOKBACK_DAYS", "8"))
+KEYS = ["symbol", "exchange", "minute"]
+PRED_COLUMNS = ["symbol", "exchange", "minute", "proba", "alert_level", "model_version", "mlflow_run_id",
+                "_gold_ts", "_pipeline_run_id"]
+
+
+def alert_level(proba):
+    return F.when(proba >= 0.7, "rouge").when(proba >= 0.4, "orange").otherwise("vert")
+
+
+def last_closed(features: DataFrame, now: datetime) -> DataFrame:
+    """Dernière minute close (< minute courante) de chaque série."""
+    current = now.replace(second=0, microsecond=0)
+    w = Window.partitionBy("symbol", "exchange").orderBy(F.col("minute").desc())
+    return (features.where(F.col("minute") < F.lit(current)).withColumn("_r", F.row_number().over(w))
+            .where("_r = 1").drop("_r"))
+
+
+def predict(model, rows: DataFrame, version: str, mlflow_run_id: str, run_id: str) -> DataFrame:
+    proba = vector_to_array("probability").getItem(1)
+    return (model.transform(rows).withColumn("proba", proba)
+            .withColumn("alert_level", alert_level(F.col("proba")))
+            .withColumn("model_version", F.lit(version)).withColumn("mlflow_run_id", F.lit(mlflow_run_id))
+            .withColumn("_gold_ts", F.current_timestamp()).withColumn("_pipeline_run_id", F.lit(run_id))
+            .select(*PRED_COLUMNS))
+
+
+def scorer(model, version: str, mlflow_run_id: str, run_id: str):
+    def score(_batch: DataFrame, batch_id: int) -> None:
+        spark = _batch.sparkSession
+        now = datetime.now(UTC).replace(tzinfo=None)
+        ohlcv = spark.table("gold.ohlcv_1m").where(
+            F.col("symbol").isin(*TRAIN_SYMBOLS) & (F.col("exchange") == "binance")
+            & (F.col("minute") >= F.lit(now - timedelta(days=LOOKBACK_DAYS))))
+        rows = last_closed(build_features(ohlcv), now).where(F.col("minute") >= F.lit(now - timedelta(minutes=10)))
+        preds = predict(model, rows, version, mlflow_run_id, run_id).cache()
+        n = preds.count()
+        if n:
+            ensure_table(spark, "gold.predictions_vol_shock", preds)
+            upsert(spark, "gold.predictions_vol_shock", preds, KEYS)
+        summary = ", ".join(f"{r.symbol}={r.proba:.2f}/{r.alert_level}" for r in preds.collect())
+        preds.unpersist()
+        print(f"[scoring_stream] batch={batch_id} {n} prédictions {summary}", flush=True)
+
+    return score
+
+
+def load_champion():
+    import mlflow.spark
+    from mlflow import MlflowClient
+
+    mv = MlflowClient().get_model_version_by_alias(MODEL_NAME, "champion")
+    model = mlflow.spark.load_model(f"models:/{MODEL_NAME}@champion",
+                                    dfs_tmpdir=os.environ.get("MLFLOW_DFS_TMP"))
+    return model, str(mv.version), mv.run_id
+
+
+def main() -> None:
+    run_id = os.environ.get("PIPELINE_RUN_ID") or f"scoring_stream-{uuid.uuid4().hex[:12]}"
+    spark = get_spark("cryptopulse-scoring-stream")
+    model, version, mlflow_run_id = load_champion()
+    print(f"[scoring_stream] modèle {MODEL_NAME} v{version} (run {mlflow_run_id}), "
+          f"{len(FEATURE_COLUMNS)} features", flush=True)
+    if os.environ.get("SCORING_WITH_GOLD_STREAM", "1") == "1":
+        from gold_stream import start as start_gold
+        start_gold(spark, run_id)
+    (spark.readStream.format("rate").option("rowsPerSecond", 1).load()
+     .writeStream.queryName(QUERY).foreachBatch(scorer(model, version, mlflow_run_id, run_id))
+     .option("checkpointLocation", checkpoint_location(QUERY))
+     .trigger(processingTime=os.environ.get("SCORING_TRIGGER", "60 seconds")).start())
+    print(f"[scoring_stream] démarré run_id={run_id} -> gold.predictions_vol_shock", flush=True)
+    spark.streams.awaitAnyTermination()
+
+
+if __name__ == "__main__":
+    main()

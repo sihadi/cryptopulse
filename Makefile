@@ -15,7 +15,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+.PHONY: mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -81,10 +81,10 @@ nifi-flows: .env ## Déploie les flux NiFi de polling REST (nifi/flows/rest_poll
 	$(PY) scripts/nifi_flows.py deploy
 
 stream: .env ## Démarre les requêtes Structured Streaming (bronze-stream) sur le socle démarré
-	$(DC) $(CORE_PROFILES) --profile streaming up -d --no-build bronze-stream silver-stream
+	$(DC) $(CORE_PROFILES) --profile streaming up -d --no-build bronze-stream silver-stream scoring-stream
 
 stream-stop: .env ## Arrête les requêtes streaming (le checkpoint permet de reprendre sans perte)
-	$(DC) --profile streaming stop silver-stream bronze-stream
+	$(DC) --profile streaming stop scoring-stream silver-stream bronze-stream
 
 inject-bad-event: .env ## P3 : trade invalide -> silver.quarantine en moins de 30 s (streams démarrés)
 	$(DC) --profile tools run --rm --no-deps dev python scripts/inject_bad_event.py
@@ -95,6 +95,29 @@ backfill: .env ## Télécharge les MONTHS derniers mois complets d'archives (mak
 
 bronze-batch: .env ## Charge les archives téléchargées dans bronze.batch_* + ops.batch_manifest (socle démarré)
 	$(DC) $(CORE_PROFILES) --profile batch run --rm --no-deps bronze-batch
+
+# Jobs Spark ponctuels dans le conteneur dev, en Spark local (n'occupent pas les cœurs du worker).
+DEV_JOB := $(DC) --profile tools run --rm --no-deps -e SPARK_MASTER_URL=local[2] -e PYTHONPATH=$(DEV_PYTHONPATH) dev
+DAY ?= $(shell date -u -d yesterday +%F)
+
+batch-day: .env ## P4 : chaîne batch du jour DAY (archive → Silver → réconciliation → Gold → cube), DAY=AAAA-MM-JJ
+	$(PY) scripts/download_history.py --day $(DAY)
+	$(DEV_JOB) python spark/jobs/batch_day.py --day $(DAY)
+
+mlflow-deps: ## P5 : paquets du serveur MLflow pour Linux dans .mlflowdeps/ (sans construire d'image, Q-39)
+	docker run --rm -v "$(CURDIR)/docker/mlflow:/req:ro" -v "$(CURDIR):/work" python:3.11-slim-bookworm sh -c \
+		"pip install -q --target /tmp/deps --python-version 3.12 --implementation cp \
+		--platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
+		--only-binary=:all: -r /req/requirements.txt && rm -rf /work/.mlflowdeps && cp -r /tmp/deps /work/.mlflowdeps"
+
+features: .env ## P5 : construit gold.features_vol_shock depuis l'historique
+	$(DEV_JOB) python ml/features.py
+
+train: .env ## P5 : entraîne baseline, LR, RF, GBT (grille) + ablation or, MLflow, promotion champion
+	$(DEV_JOB) python ml/train.py
+
+anomalies: .env ## P5 : KMeans (k par silhouette) -> gold.anomalies
+	$(DEV_JOB) python ml/anomalies.py
 
 demo: .env ## Scénario de soutenance (disponible en P9)
 	@echo "demo : implémenté en phase P9" >&2; exit 1

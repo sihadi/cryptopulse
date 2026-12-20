@@ -1,0 +1,4 @@
+# Serveur de suivi MLflow (profil ml) : backend PostgreSQL, artefacts S3 SeaweedFS servis par le serveur.
+mlflow==3.18.0
+psycopg2-binary==2.9.13
+boto3==1.45.5
