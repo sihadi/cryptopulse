@@ -28,6 +28,9 @@ x-spark-common: &spark-common
     TRINO_PORT: "8080"
     MLFLOW_TRACKING_URI: http://mlflow:5000
     MLFLOW_DFS_TMP: s3a://checkpoints/mlflow_tmp  # modèles Spark lus/écrits par MLflow (P5)
+    # un redémarrage du serveur MLflow prend ~10 min sur ce disque : le client réessaie au lieu d'échouer
+    MLFLOW_HTTP_REQUEST_MAX_RETRIES: "10"
+    MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR: "2"
 
 services:
   # ------------------------------------------------------------------ core : bus d'événements
@@ -490,6 +493,8 @@ services:
       <<: *s3-etl-env
       PYTHONPATH: /opt/mlflowdeps
       MLFLOW_S3_ENDPOINT_URL: ${S3_ENDPOINT}
+      # Pas de file de jobs GenAI : 10 consommateurs huey (~220 Mo chacun) saturaient 2 Go (Q-39).
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
     entrypoint: ["python", "-m", "mlflow"]
     command: >-
       server --host 0.0.0.0 --port 5000
@@ -498,7 +503,7 @@ services:
       --allowed-hosts "*" --workers 1
     ports:
       - "${MLFLOW_HOST_PORT:-5000}:5000"   # UI MLflow (port hôte réglable : 5000 souvent déjà pris)
-    mem_limit: 1g
+    mem_limit: 2g  # 1 Go : processus serveur tué (-9) pendant l'envoi des artefacts d'un entraînement
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=8)"]
       interval: 15s

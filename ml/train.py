@@ -148,6 +148,8 @@ def train(spark, features_table: str = FEATURES_TABLE, max_rows: int | None = No
 
     from ml.promote import promote
 
+    # Échoue vite si MLflow est injoignable, avant la lecture coûteuse des features.
+    mlflow.set_experiment(EXPERIMENT)
     data = spark.table(features_table).where(F.col("label").isNotNull()).withColumn("label",
                                                                                     F.col("label").cast("double"))
     if max_rows:
@@ -160,7 +162,6 @@ def train(spark, features_table: str = FEATURES_TABLE, max_rows: int | None = No
     usable = usable_features(train_df)
     dropped = [c for c in FEATURE_COLUMNS if c not in usable]
 
-    mlflow.set_experiment(EXPERIMENT)
     results: dict[str, dict] = {}
     with mlflow.start_run(run_name=f"train-{uuid.uuid4().hex[:8]}") as parent:
         mlflow.set_tags({"git_commit": git_commit(), "features_table": features_table})
