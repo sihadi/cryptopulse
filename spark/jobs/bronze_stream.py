@@ -6,7 +6,8 @@
 
 Seconde requête du même job : `cdc\\..*` → `bronze.cdc_events` en `foreachBatch`. Pour chaque micro-batch, le
 driver lit (ou crée) dans `vault.client_keys` la clé des clients présents, puis les PII de `clients` sont chiffrées
-AES-GCM avant l'écriture (CAHIER_DES_CHARGES.md 6.4). Écriture Delta idempotente (`txnAppId` + `txnVersion` = id du batch) :
+AES-GCM avant l'écriture (CAHIER_DES_CHARGES.md 6.4). Écriture Delta idempotente (`txnAppId` + `txnVersion` = id du
+batch) :
 un batch rejoué après une panne n'est pas écrit deux fois.
 
 Lancement : spark-submit /opt/cryptopulse/spark/jobs/bronze_stream.py (service `bronze-stream`).

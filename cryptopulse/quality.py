@@ -1,4 +1,5 @@
-"""Qualité à l'entrée de Silver : Great Expectations 1.25 + quarantaine + `ops.dq_results` (CAHIER_DES_CHARGES.md 6.5 ; EX-06).
+"""Qualité à l'entrée de Silver : Great Expectations 1.25 + quarantaine + `ops.dq_results` (CAHIER_DES_CHARGES.md 6.5 ;
+EX-06).
 
 Une suite par table Silver, versionnée dans `quality/expectations/<table>.json` (`version` → `_dq_suite_version`).
 Chaque expectation porte un nom de règle (`rule`). `validate` exécute la suite sur le lot avec GX (moteur Spark),

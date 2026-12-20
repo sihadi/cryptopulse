@@ -104,7 +104,8 @@ def to_kafka(envelope: dict) -> tuple[bytes, bytes]:
     return envelope["symbol"].encode(), json.dumps(envelope, separators=(",", ":")).encode()
 
 
-# Contrats Binance Futures sur métaux (XAUUSDT, XAGUSDT) : tous leurs flux vont dans raw.gold.perp (CAHIER_DES_CHARGES.md 4.1).
+# Contrats Binance Futures sur métaux (XAUUSDT, XAGUSDT) : tous leurs flux vont dans raw.gold.perp
+# (CAHIER_DES_CHARGES.md 4.1).
 PERP_SOURCES = frozenset({"binance_futures"})
 METALS = frozenset({"gold", "silver"})
 

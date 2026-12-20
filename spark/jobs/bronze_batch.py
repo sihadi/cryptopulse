@@ -1,4 +1,5 @@
-"""Batch layer — archives `data/landing` → `bronze.batch_*` (Delta sur SeaweedFS), CAHIER_DES_CHARGES.md 6.8 ; EX-03, EX-05, EX-19.
+"""Batch layer — archives `data/landing` → `bronze.batch_*` (Delta sur SeaweedFS), CAHIER_DES_CHARGES.md 6.8 ; EX-03,
+EX-05, EX-19.
 
 1. lit le manifeste de `scripts/download_history.py` (`data/landing/_manifest.jsonl`) ;
 2. recalcule le SHA-256 de chaque fichier dans Spark et le compare au manifeste (lui-même vérifié contre les

@@ -1,4 +1,5 @@
-"""Speed layer — Bronze → Silver avec Great Expectations et quarantaine (CAHIER_DES_CHARGES.md 6.5 ; EX-04, EX-06, EX-17, EX-19).
+"""Speed layer — Bronze → Silver avec Great Expectations et quarantaine (CAHIER_DES_CHARGES.md 6.5 ; EX-04, EX-06,
+EX-17, EX-19).
 
 Deux requêtes `foreachBatch` (trigger 5 s) :
 - `bronze.market_events` → silver.trades, book_ticks, funding, liquidations, open_interest, gold_spot, sentiment,
@@ -33,7 +34,10 @@ from cryptopulse.transforms import silver as S
 from cryptopulse.transforms.bronze import KEYS_SCHEMA
 
 TRIGGER = os.environ.get("SILVER_TRIGGER", "5 seconds")
-MARKET_QUERY, CDC_QUERY, FAST_QUERY = "silver_market", "silver_cdc", "silver_market_quarantine"
+# SILVER_MARKET_EPOCH : nouvelle époque = nouveau checkpoint et nouvel identifiant d'idempotence pour les requêtes
+# marché, qui repartent alors des derniers événements Bronze (rattrapage trop long, Q-41). L'ancien checkpoint reste.
+_EPOCH = os.environ.get("SILVER_MARKET_EPOCH", "")
+MARKET_QUERY, CDC_QUERY, FAST_QUERY = f"silver_market{_EPOCH}", "silver_cdc", f"silver_market_quarantine{_EPOCH}"
 # Voie rapide (Q-37) : une requête dédiée valide les nouveaux événements marché et n'écrit que la quarantaine et
 # ops.dq_results, dans un pool FAIR prioritaire ; la requête principale ne fait plus que les MERGE des lignes bonnes.
 FAST_QUARANTINE = os.environ.get("SILVER_FAST_QUARANTINE", "true").lower() == "true"

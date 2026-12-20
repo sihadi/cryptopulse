@@ -1,4 +1,5 @@
-"""Simulateur de la plateforme d'investissement (CAHIER_DES_CHARGES.md 6.3) : `python -m ingestion.order_simulator.main`.
+"""Simulateur de la plateforme d'investissement (CAHIER_DES_CHARGES.md 6.3) : `python -m
+ingestion.order_simulator.main`.
 
 1. applique `schema.sql` (idempotent) ;
 2. au premier démarrage, crée `N_CLIENTS` clients Faker (50 000 par défaut, COPY) ;

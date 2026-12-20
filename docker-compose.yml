@@ -423,7 +423,8 @@ services:
       spark-master: { condition: service_healthy }
       hive-metastore: { condition: service_healthy }
     # Great Expectations (driver seulement) vient de .pydeps tant que l'image n'est pas reconstruite (Q-35).
-    command: ["sh", "-c", "PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps exec python /opt/cryptopulse/spark/jobs/silver_stream.py"]
+    # SILVER_MARKET_EPOCH (.env) : repartir des derniers événements Bronze avec un nouveau checkpoint (Q-41).
+    command: ["sh", "-c", "SILVER_MARKET_EPOCH=${SILVER_MARKET_EPOCH:-} PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps exec python /opt/cryptopulse/spark/jobs/silver_stream.py"]
     restart: unless-stopped
     mem_limit: 1536m
 

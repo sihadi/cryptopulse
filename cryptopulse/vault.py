@@ -1,4 +1,5 @@
-"""Coffre des clés clients `vault.client_keys` (PostgreSQL `cryptopulse_invest`), CAHIER_DES_CHARGES.md 6.4 et 8.2 ; EX-17.
+"""Coffre des clés clients `vault.client_keys` (PostgreSQL `cryptopulse_invest`), CAHIER_DES_CHARGES.md 6.4 et 8.2 ;
+EX-17.
 
 Une clé AES-256 aléatoire par client, créée au premier événement CDC du client. Le schéma `vault` n'est pas dans
 la publication Debezium (filtrée sur clients, orders, positions) : les clés ne passent jamais par Kafka.

@@ -1,6 +1,7 @@
 """Coinbase Exchange : trades (canal `matches`) BTC-USD, ETH-USD → raw.crypto.trades ; PAXG-USD → raw.gold.token.
 
-Symboles normalisés (`BTC-USD` → `BTCUSD`, CAHIER_DES_CHARGES.md 5.1). `last_match` (dernier trade avant l'abonnement) est
+Symboles normalisés (`BTC-USD` → `BTCUSD`, CAHIER_DES_CHARGES.md 5.1). `last_match` (dernier trade avant l'abonnement)
+est
 publié comme les autres : un trade déjà vu garde le même event_id et sera dédoublonné en Silver.
 """
 
