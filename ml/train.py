@@ -214,10 +214,13 @@ def train(spark, features_table: str = FEATURES_TABLE, max_rows: int | None = No
             results[name], fitted[name] = m, model
             print(f"[train] {name} AUC-PR val={m['val_auc_pr']:.4f} test={m['test_auc_pr']:.4f}", flush=True)
 
-        # Sélection : meilleure AUC-PR de validation parmi les modèles MLlib.
-        best = max(fitted, key=lambda k: results[k]["val_auc_pr"])
+        # Sélection sur la validation uniquement. Le modèle déployé est le meilleur GBT (modèle principal du
+        # cahier des charges, 7.2) ; régression logistique et forêt aléatoire restent des références dans MLflow.
+        best_val_model = max(fitted, key=lambda k: results[k]["val_auc_pr"])
         gbts = [k for k in fitted if k.startswith("gbt_")]
         best_gbt = max(gbts, key=lambda k: results[k]["val_auc_pr"])
+        best = best_gbt
+        mlflow.log_param("best_val_model", best_val_model)
 
         # Ablation : même GBT sans les features or.
         no_gold = [c for c in usable if c not in GOLD_FEATURES]
