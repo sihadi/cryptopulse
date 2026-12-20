@@ -10,9 +10,9 @@ Tenue à jour à chaque commit (CAHIER_DES_CHARGES.md, règle 2). Statuts : `TOD
 | EX-04 | Médaillon Bronze/Silver/Gold | `spark/jobs/bronze_*.py`, `spark/jobs/silver_stream.py`, `cryptopulse/transforms/bronze.py`, `cryptopulse/transforms/silver.py` | `tests/unit/test_silver_transforms.py`, `test_medallion_counts.py` | EN COURS (P2 Bronze, P3 Silver : 11 tables typées, MERGE sur `event_id` ; Gold en P4) | voir `git log --grep EX-04` |
 | EX-05 | Bronze brut, sans perte, horodaté, source | `spark/jobs/bronze_stream.py`, `spark/jobs/bronze_batch.py`, `cryptopulse/transforms/bronze.py` | `tests/integration/test_bronze_no_loss.py`, `tests/unit/test_bronze_transform.py`, `tests/unit/test_cdc_bronze_privacy.py` | EN COURS (P2 : `bronze.market_events` et `bronze.cdc_events` en continu, `bronze.batch_*` depuis les archives) | voir `git log --grep EX-05` |
 | EX-06 | Great Expectations à l'entrée de Silver | `quality/expectations/*.json`, `cryptopulse/quality.py`, `spark/jobs/silver_stream.py`, `scripts/inject_bad_event.py` | `tests/unit/test_quality.py`, `tests/integration/test_silver_quality.py` | EN COURS (P3 : une suite versionnée par table, quarantaine + `ops.dq_results`) | voir `git log --grep EX-06` |
-| EX-07 | Gold métier (cube, features, indicateurs) | `spark/jobs/gold_*.py` | `test_gold_schemas.py` | TODO | |
-| EX-08 | Lambda + réconciliation dans Gold | `spark/jobs/gold_reconcile.py` | `test_speed_batch_same_logic.py` | TODO | |
-| EX-09 | Cube Spark SQL | `spark/sql/cube_market_daily.sql` | `test_cube_grouping_ids.py` | TODO | |
+| EX-07 | Gold métier (cube, features, indicateurs) | `cryptopulse/transforms/gold_market.py`, `gold_cross_asset.py`, `gold_risk.py`, `spark/jobs/gold_batch.py`, `gold_stream.py`, `batch_day.py` | `tests/unit/test_gold_transforms.py` | EN COURS | `git log --grep EX-07` |
+| EX-08 | Lambda + réconciliation dans Gold | `spark/jobs/gold_reconcile.py`, `silver_batch.py`, `cryptopulse/delta_io.py` | `tests/unit/test_speed_batch_same_logic.py` | EN COURS | `git log --grep EX-08` |
+| EX-09 | Cube Spark SQL | `spark/sql/cube_market_daily.sql`, `spark/jobs/cube.py` | `tests/unit/test_cube_grouping_ids.py` | EN COURS | `git log --grep EX-09` |
 | EX-10 | Modèle MLlib + feature engineering | `ml/` | `test_no_label_leakage.py`, `test_train_smoke.py` | TODO | |
 | EX-11 | DAG Airflow de toute la chaîne | `airflow/dags/` | `test_dag_integrity.py` | TODO | |
 | EX-12 | Suivi MLflow | `ml/train.py`, `ml/promote.py` | `test_mlflow_run_logged.py` | TODO | |
