@@ -143,3 +143,39 @@ def reconciliation_report(speed: DataFrame, batch: DataFrame, day, pipeline_run_
         .withColumn("_gold_ts", F.current_timestamp())
         .withColumn("_pipeline_run_id", F.lit(pipeline_run_id))
     )
+
+
+def ohlcv_from_klines(bronze_klines: DataFrame, pipeline_run_id: str) -> DataFrame:
+    """Bougies 1 min des archives klines Binance (`bronze.batch_binance_klines`, une ligne CSV dans `raw`) au schéma
+    de `gold.ohlcv_1m` (`layer_source='batch'`) : historique d'entraînement du modèle (P5), mêmes colonnes que
+    `ohlcv_1m`.
+
+    CSV : open_time, open, high, low, close, volume, close_time, quote_volume, count, taker_buy_volume, … ;
+    `open_time` en µs pour le spot depuis 2025, en ms pour les perpétuels ; l'en-tête éventuel est ignoré.
+    Les perpétuels (XAUUSDT) gardent `exchange='binance'`, comme dans le flux (`gold_cross_asset.SERIES`).
+    """
+    from cryptopulse.transforms.silver import asset_class_of
+
+    f = F.split(F.col("raw"), ",")
+    t_raw = f.getItem(0).try_cast("bigint")
+
+    def num(i: int) -> Column:
+        return f.getItem(i).try_cast("double")
+
+    return (
+        bronze_klines.where(t_raw.isNotNull())
+        .withColumn("minute", F.when(t_raw >= 10**14, F.timestamp_micros(t_raw)).otherwise(F.timestamp_millis(t_raw)))
+        .withColumn("exchange", F.lit("binance"))
+        .withColumn("asset_class", asset_class_of(F.col("symbol")))
+        .withColumn("open", num(1)).withColumn("high", num(2)).withColumn("low", num(3)).withColumn("close", num(4))
+        .withColumn("volume", num(5)).withColumn("quote_volume", num(7))
+        .withColumn("trades", f.getItem(8).try_cast("bigint"))
+        # minute sans échange dans l'archive (volume 0, fréquent sur PAXG) : NULL plutôt qu'une erreur ANSI
+        .withColumn("vwap", F.try_divide(F.col("quote_volume"), F.col("volume")))
+        .withColumn("taker_buy_ratio", F.try_divide(num(9), F.col("volume")))
+        .withColumn("layer_source", F.lit("batch"))
+        .withColumn("_gold_ts", F.current_timestamp())
+        .withColumn("_pipeline_run_id", F.lit(pipeline_run_id))
+        .select(*OHLCV_COLUMNS)
+        .dropDuplicates(OHLCV_KEYS)
+    )

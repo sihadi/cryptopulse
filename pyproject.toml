@@ -44,5 +44,7 @@ markers = [
     "bronze: test d'intégration P2 (Kafka -> bronze.market_events sans perte)",
     "dukascopy: test P2 (ticks Dukascopy XAU vs gold-api, écart < 1 %)",
     "silver: test d'intégration P3 (quarantaine < 30 s, aucune PII dans silver.clients)",
+    "gold: test d'intégration P4 (rapport de réconciliation J-1, cube GROUPING_ID)",
+    "ml: test d'intégration P5 (run MLflow complet, prédictions chaque minute reliées au run)",
 ]
 addopts = "-p no:cacheprovider"

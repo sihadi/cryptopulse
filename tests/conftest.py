@@ -25,6 +25,7 @@ def spark_local():
         .config("spark.extraListeners", "")
         .config("spark.sql.shuffle.partitions", "2")
         .config("spark.ui.enabled", "false")
+        .config("spark.sql.session.timeZone", "UTC")  # comme conf/spark-defaults.conf : tout en UTC
         .getOrCreate()
     )
     yield spark

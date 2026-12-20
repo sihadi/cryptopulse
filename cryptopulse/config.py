@@ -62,3 +62,10 @@ def get_spark(app_name: str, master: str | None = None, extra_conf: dict[str, st
     for key, value in (extra_conf or {}).items():
         builder = builder.config(key, value)
     return builder.enableHiveSupport().getOrCreate()
+
+
+# Jobs ML lancés en local[2] dans le conteneur dev (Q-39) : un driver de 1 Go ne tient pas l'historique d'un mois.
+ML_CONF = {
+    "spark.driver.memory": os.environ.get("ML_DRIVER_MEMORY", "3500m"),
+    "spark.sql.shuffle.partitions": os.environ.get("ML_SHUFFLE_PARTITIONS", "16"),
+}
