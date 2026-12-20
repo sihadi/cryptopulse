@@ -75,20 +75,30 @@ def scorer(model, version: str, mlflow_run_id: str, run_id: str):
     return score
 
 
-def load_champion():
-    import mlflow.spark
+def load_champion(spark):
+    """Charge le champion depuis MLflow et le place sur S3, visible de tous les exécuteurs.
+
+    `mlflow.spark.load_model` rendrait un chemin local au driver (système de fichiers par défaut = file:),
+    illisible depuis les workers du cluster : on télécharge le modèle puis on le copie sous MLFLOW_DFS_TMP.
+    """
+    import mlflow.artifacts
     from mlflow import MlflowClient
+    from pyspark.ml import PipelineModel
 
     mv = MlflowClient().get_model_version_by_alias(MODEL_NAME, "champion")
-    model = mlflow.spark.load_model(f"models:/{MODEL_NAME}@champion",
-                                    dfs_tmpdir=os.environ.get("MLFLOW_DFS_TMP"))
-    return model, str(mv.version), mv.run_id
+    local = Path(mlflow.artifacts.download_artifacts(f"models:/{MODEL_NAME}@champion")) / "sparkml"
+    dst = f"{os.environ.get('MLFLOW_DFS_TMP', 's3a://checkpoints/mlflow_tmp')}/scoring-{uuid.uuid4().hex[:12]}"
+    jvm = spark._jvm
+    dst_path = jvm.org.apache.hadoop.fs.Path(dst)
+    fs = dst_path.getFileSystem(spark._jsc.hadoopConfiguration())
+    fs.copyFromLocalFile(False, True, jvm.org.apache.hadoop.fs.Path(local.resolve().as_uri()), dst_path)
+    return PipelineModel.load(dst), str(mv.version), mv.run_id
 
 
 def main() -> None:
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"scoring_stream-{uuid.uuid4().hex[:12]}"
     spark = get_spark("cryptopulse-scoring-stream")
-    model, version, mlflow_run_id = load_champion()
+    model, version, mlflow_run_id = load_champion(spark)
     print(f"[scoring_stream] modèle {MODEL_NAME} v{version} (run {mlflow_run_id}), "
           f"{len(FEATURE_COLUMNS)} features", flush=True)
     if os.environ.get("SCORING_WITH_GOLD_STREAM", "1") == "1":
