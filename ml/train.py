@@ -243,7 +243,7 @@ def train(spark, features_table: str = FEATURES_TABLE, max_rows: int | None = No
         info = None
         if register:
             pipeline = PipelineModel(stages=[*prep.stages, fitted[best]])
-            info = mlflow.spark.log_model(pipeline, name="model", registered_model_name=MODEL_NAME,
+            info = mlflow.spark.log_model(pipeline, artifact_path="model", registered_model_name=MODEL_NAME,
                                           dfs_tmpdir=os.environ.get("MLFLOW_DFS_TMP"))
         for d in (tr, va, te, tr2, va2, te2):
             d.unpersist()
