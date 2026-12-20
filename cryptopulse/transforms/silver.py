@@ -75,6 +75,11 @@ def trades(bronze: DataFrame, pipeline_run_id: str) -> DataFrame:
         .withColumn("quote_qty", F.coalesce(_num(_p("quoteQty")), price * qty))
         .withColumn("side", side)
     )
+    return _trades_tail(df, pipeline_run_id)
+
+
+def _trades_tail(df: DataFrame, pipeline_run_id: str) -> DataFrame:
+    """Colonnes de contrôle communes au flux et aux archives (mêmes règles GX des deux côtés)."""
     w = Window.partitionBy("exchange", "market", "symbol").orderBy("event_ts", "trade_id")
     prev_price, prev_ts = F.lag("price").over(w), F.lag("event_ts").over(w)
     gap_ms = F.unix_millis("event_ts") - F.unix_millis(prev_ts)
@@ -83,6 +88,38 @@ def trades(bronze: DataFrame, pipeline_run_id: str) -> DataFrame:
         .withColumn("ts_lag_s", (F.unix_millis(F.current_timestamp()) - F.unix_millis("event_ts")) / 1000.0)
     )
     return _select(_tech(df, pipeline_run_id), TRADES_COLUMNS)
+
+
+def asset_class_of(symbol: Column) -> Column:
+    """Classe d'actif d'un symbole normalisé (même règle que l'enveloppe du flux, 5.1)."""
+    return (F.when(symbol.startswith("PAXG") | symbol.startswith("XAU"), "gold")
+            .when(symbol.startswith("XAG"), "silver").otherwise("crypto"))
+
+
+def trades_from_archive(bronze_batch: DataFrame, pipeline_run_id: str) -> DataFrame:
+    """Trades spot Binance des archives (`bronze.batch_binance_trades`, une ligne CSV dans `raw`) au schéma de
+    `trades` : même `event_id` que le flux (5.1), mêmes colonnes, mêmes contrôles (chemin batch de la Lambda).
+
+    Colonnes CSV : id, price, qty, quoteQty, time, isBuyerMaker, isBestMatch ; `time` en µs depuis 2025 (ms avant).
+    Les colonnes Kafka restent NULL : la ligne d'origine se retrouve par `event_id` dans Bronze (`_source_file`).
+    """
+    f = F.split(F.col("raw"), ",")
+    t_raw = f.getItem(4).try_cast("bigint")
+    event_ts = F.when(t_raw >= 10**14, F.timestamp_micros(t_raw)).otherwise(F.timestamp_millis(t_raw))
+    maker_is_buyer = F.lower(F.trim(f.getItem(5)))
+    df = (
+        bronze_batch.withColumn("exchange", F.lit("binance")).withColumn("market", F.lit("spot"))
+        .withColumn("asset_class", asset_class_of(F.col("symbol")))
+        .withColumn("trade_id", F.trim(f.getItem(0)))
+        .withColumn("price", _num(f.getItem(1))).withColumn("qty", _num(f.getItem(2)))
+        .withColumn("quote_qty", F.coalesce(_num(f.getItem(3)), F.col("price") * F.col("qty")))
+        .withColumn("side", F.when(maker_is_buyer == "true", "SELL").when(maker_is_buyer == "false", "BUY"))
+        .withColumn("event_ts", event_ts)
+    )
+    for c in ("_kafka_topic", "_kafka_partition", "_kafka_offset"):
+        df = df.withColumn(c, F.lit(None).cast("int" if c == "_kafka_partition" else
+                                               "bigint" if c == "_kafka_offset" else "string"))
+    return _trades_tail(df, pipeline_run_id)
 
 
 BOOK_COLUMNS = ["exchange", "symbol", "asset_class", "bid", "bid_qty", "ask", "ask_qty", "event_ts"]

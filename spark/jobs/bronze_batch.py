@@ -159,11 +159,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--datasets", nargs="+", choices=sorted(DATASETS), default=sorted(DATASETS))
     args = ap.parse_args(argv)
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"bronze_batch-{uuid.uuid4().hex[:12]}"
-    entries = read_manifest(set(args.datasets))
     spark = get_spark("cryptopulse-bronze-batch")
+    summary = run(spark, args.datasets, run_id)
+    spark.stop()
+    bad = summary.get("checksum_mismatch", 0) + summary.get("missing_file", 0)
+    return 1 if bad else 0
 
+
+def run(spark, datasets: list[str], run_id: str) -> dict[str, int]:
+    """Charge dans Bronze les fichiers du manifeste des `datasets` ; renvoie le décompte par statut de chargement."""
+    entries = read_manifest(set(datasets))
     results: dict[str, dict] = {}
-    for table in sorted({DATASETS[d][0] for d in args.datasets}):
+    for table in sorted({DATASETS[d][0] for d in datasets}):
         group = [e for e in entries if DATASETS[e["dataset"]][0] == table]
         results.update(load_table(spark, f"bronze.{table}", group, run_id))
         print(f"[bronze_batch] bronze.{table} : {len(group)} fichiers", flush=True)
@@ -174,9 +181,7 @@ def main(argv: list[str] | None = None) -> int:
         summary[r["load_status"]] = summary.get(r["load_status"], 0) + 1
     rows = sum(r["loaded_rows"] or 0 for r in results.values())
     print(f"[bronze_batch] run_id={run_id} fichiers={summary} lignes_chargées={rows}", flush=True)
-    spark.stop()
-    bad = summary.get("checksum_mismatch", 0) + summary.get("missing_file", 0)
-    return 1 if bad else 0
+    return summary
 
 
 if __name__ == "__main__":

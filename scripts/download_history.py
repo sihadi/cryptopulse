@@ -89,6 +89,7 @@ def binance_daily(dataset: str, market: str, kind: str, sym: str, day: date, int
     return Job(dataset, sym, url, url + ".CHECKSUM")
 
 
+DAILY_TRADE_SYMBOLS = ("BTCUSDT", "ETHUSDT", "PAXGUSDT")  # réconciliation speed/batch d'un jour (P4)
 DEFAULT_DATASETS = ("binance_spot_klines", "binance_spot_trades", "binance_funding", "binance_metrics",
                     "binance_xau_klines", "dukascopy_ticks", "fng")
 DEFAULT_SYMBOLS = {
@@ -241,13 +242,23 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--month", action="append", help="mois explicite YYYY-MM (répétable)")
     ap.add_argument("--datasets", nargs="+", default=list(DEFAULT_DATASETS), choices=DEFAULT_DATASETS)
     ap.add_argument("--symbols", nargs="+", help="remplace les symboles par défaut de tous les datasets choisis")
+    ap.add_argument("--day", action="append", help="jour YYYY-MM-DD (répétable) : trades spot QUOTIDIENS de ce jour "
+                    "pour la réconciliation Lambda (P4), au lieu des archives mensuelles")
     args = ap.parse_args(argv)
+    if args.day:
+        syms = tuple(args.symbols or DAILY_TRADE_SYMBOLS)
+        days = [datetime.strptime(d, "%Y-%m-%d").date() for d in args.day]
+        return run_jobs([binance_daily("binance_spot_trades", "spot", "trades", s, d) for s in syms for d in days],
+                        ", ".join(args.day))
 
     months = sorted(args.month) if args.month else months_back(args.months, date.today())
     symbols = {ds: tuple(args.symbols) for ds in args.datasets} if args.symbols else {}
-    jobs = plan(tuple(args.datasets), months, symbols)
+    return run_jobs(plan(tuple(args.datasets), months, symbols), ", ".join(months))
+
+
+def run_jobs(jobs: list[Job], label: str) -> int:
     known = load_manifest()
-    print(f"{len(jobs)} fichiers à vérifier ({', '.join(months)}) → {LANDING.relative_to(ROOT)}")
+    print(f"{len(jobs)} fichiers à vérifier ({label}) → {LANDING.relative_to(ROOT)}")
 
     lock = threading.Lock()
     counts: dict[str, int] = {}

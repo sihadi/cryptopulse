@@ -1,0 +1,59 @@
+"""Batch layer — archives Bronze → Silver pour un jour (CAHIER_DES_CHARGES.md 6.8 ; EX-04, EX-06, EX-08).
+
+Mêmes fonctions que le flux : `transforms.silver.trades_from_archive` produit le schéma de `transforms.silver.trades`
+(même `event_id` qu'en direct), puis même suite Great Expectations et même MERGE insert-only sur `event_id` que
+`silver_stream.py` : un trade reçu en direct ET lu dans l'archive n'existe qu'une fois dans `silver.trades`.
+Quarantaine et `ops.dq_results` : ajouts idempotents par jour (rejouer le jour n'écrit pas deux fois).
+
+    python spark/jobs/silver_batch.py --day 2026-12-18
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import uuid
+from datetime import date
+
+from pyspark.sql import functions as F
+
+from cryptopulse.config import get_spark
+from cryptopulse.delta_io import append_once, merge_insert_only
+from cryptopulse.quality import DQ_RESULTS_SCHEMA, validate
+from cryptopulse.transforms import silver as S
+
+QUARANTINE, DQ_RESULTS = "silver.quarantine", "ops.dq_results"
+
+
+def run(spark, day: date, run_id: str) -> dict[str, int]:
+    """Trades spot des archives quotidiennes du jour `day` → `silver.trades` ; renvoie les décomptes."""
+    bronze = spark.table("bronze.batch_binance_trades").where(F.col("_source_file").endswith(f"-{day:%Y-%m-%d}.zip"))
+    trades = (S.trades_from_archive(bronze, run_id).where(F.to_date("event_ts") == F.lit(day))
+              .dropDuplicates(["event_id"]).persist())
+    try:
+        v = validate(trades, "trades", run_id)
+        version = int(f"{day:%Y%m%d}")
+        if v.bad_count:
+            append_once(v.bad, QUARANTINE, "silver_batch:trades", version)
+        append_once(spark.createDataFrame(v.dq_rows, DQ_RESULTS_SCHEMA), DQ_RESULTS, "silver_batch:dq:trades", version)
+        merge_insert_only(spark, "trades", v.good)
+        out = {"rows": trades.count(), "quarantine": v.bad_count}
+    finally:
+        trades.unpersist()
+    print(f"[silver_batch] {day} silver.trades : {out}", flush=True)
+    return out
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--day", required=True, type=date.fromisoformat)
+    args = ap.parse_args(argv)
+    run_id = os.environ.get("PIPELINE_RUN_ID") or f"silver_batch-{uuid.uuid4().hex[:12]}"
+    spark = get_spark("cryptopulse-silver-batch")
+    run(spark, args.day, run_id)
+    spark.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

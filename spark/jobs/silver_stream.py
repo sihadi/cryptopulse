@@ -24,10 +24,10 @@ from functools import reduce
 
 from delta.tables import DeltaTable
 from pyspark.sql import DataFrame
-from pyspark.sql import functions as F
 
 from cryptopulse import vault
 from cryptopulse.config import checkpoint_location, get_spark, layer_location, table_location
+from cryptopulse.delta_io import merge_insert_only
 from cryptopulse.quality import DQ_RESULTS_SCHEMA, QUARANTINE_SCHEMA, validate
 from cryptopulse.transforms import silver as S
 from cryptopulse.transforms.bronze import KEYS_SCHEMA
@@ -42,9 +42,6 @@ EVENT_TABLES = {"trade": "trades", "book": "book_ticks", "mark_price": "funding"
                 "open_interest": "open_interest", "spot": "gold_spot", "fng": "sentiment", "block": "onchain_btc",
                 "stats": "onchain_btc"}
 QUARANTINE, DQ_RESULTS = "silver.quarantine", "ops.dq_results"
-# Retard toléré (6.5) : un événement plus vieux que le plus ancien du lot moins ce délai n'est plus dédoublonné
-# contre Silver ; en échange, le MERGE ne relit que les fichiers récents (statistiques event_ts de Delta).
-WATERMARK_MINUTES = int(os.environ.get("SILVER_WATERMARK_MINUTES", "10"))
 MERGE_THREADS = int(os.environ.get("SILVER_MERGE_THREADS", "4"))
 
 
@@ -68,19 +65,8 @@ def _append(df: DataFrame, table: str, query: str, batch_id: int) -> None:
 
 
 def write_market(spark, table: str, good: DataFrame) -> None:
-    """MERGE insert-only sur event_id, restreint aux jours du lot (partitions `event_date`) et à la fenêtre
-    [plus ancien event_ts du lot − watermark, …] (saut de fichiers Delta sur les statistiques de event_ts)."""
-    good = good.drop("raw").withColumn("event_date", F.to_date("event_ts"))
-    _ensure_silver_table(spark, table, good)
-    stats = good.agg(F.collect_set("event_date").alias("days"), F.min("event_ts").alias("oldest")).first()
-    cond = "t.event_id = s.event_id"
-    if stats.days:
-        cond += " AND t.event_date IN (" + ", ".join(f"DATE'{d}'" for d in sorted(stats.days)) + ")"
-    if stats.oldest is not None:
-        cond += (f" AND t.event_ts >= TIMESTAMP'{stats.oldest:%Y-%m-%d %H:%M:%S}' - INTERVAL {WATERMARK_MINUTES}"
-                 " MINUTES")
-    (DeltaTable.forName(spark, f"silver.{table}").alias("t").merge(good.alias("s"), cond)
-     .whenNotMatchedInsertAll().execute())
+    """MERGE insert-only sur event_id (implémentation partagée avec le batch : `cryptopulse.delta_io`)."""
+    merge_insert_only(spark, table, good)
 
 
 def write_entity(spark, table: str, good: DataFrame) -> None:
