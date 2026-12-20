@@ -34,10 +34,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--day", type=date.fromisoformat, default=datetime.now(UTC).date() - timedelta(days=1))
     ap.add_argument("--speed-replay", action="store_true", help="recalcule le speed layer du jour depuis Bronze")
     ap.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT", "PAXGUSDT"])
+    ap.add_argument("--from-step", default=None,
+                    help="reprend à cette étape (les précédentes sont idempotentes mais longues), ex. silver_batch")
     args = ap.parse_args(argv)
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"batch_day-{uuid.uuid4().hex[:12]}"
-    spark = get_spark("cryptopulse-batch-day", extra_conf={"spark.driver.memory": os.environ.get(
-        "BATCH_DRIVER_MEMORY", "2g")})
+    # Un jour de trades BTC tient en plusieurs millions de lignes : 2 Go de driver en local[2] et 8 partitions de
+    # shuffle faisaient échouer le MERGE silver.trades (OutOfMemoryError, Q-38).
+    spark = get_spark("cryptopulse-batch-day", extra_conf={
+        "spark.driver.memory": os.environ.get("BATCH_DRIVER_MEMORY", "3500m"),
+        "spark.sql.shuffle.partitions": os.environ.get("BATCH_SHUFFLE_PARTITIONS", "48"),
+    })
     steps = [
         ("bronze_batch", lambda: bronze_batch.run(spark, ["binance_spot_trades"], run_id)),
         *([("speed_replay", lambda: gold_batch.speed_replay(spark, args.day, run_id))] if args.speed_replay else []),
@@ -46,6 +52,11 @@ def main(argv: list[str] | None = None) -> int:
         ("gold_batch", lambda: gold_batch.run(spark, args.day, run_id)),
         ("cube", lambda: cube.run(spark)),
     ]
+    names = [n for n, _ in steps]
+    if args.from_step:
+        if args.from_step not in names:
+            ap.error(f"--from-step : étape inconnue {args.from_step!r} ({', '.join(names)})")
+        steps = steps[names.index(args.from_step):]
     for name, step in steps:
         t0 = time.time()
         step()
