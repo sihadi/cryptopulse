@@ -8,9 +8,13 @@ WITH minutes AS (
               WHEN hour(o.minute) < 8 THEN 'Asie' WHEN hour(o.minute) < 13 THEN 'Europe'
               WHEN hour(o.minute) < 21 THEN 'US' ELSE 'Nuit' END AS market_session,
          o.quote_volume, o.trades, ln(o.close / o.open) AS log_ret,
-         coalesce(l.long_liq_usd, 0) + coalesce(l.short_liq_usd, 0) AS liq_usd
+         coalesce(l.long_liq_usd, 0) + coalesce(l.short_liq_usd, 0) AS liq_usd,
+         CASE WHEN p.alert_level = 'rouge' THEN 1 ELSE 0 END AS shock_alert,
+         CASE WHEN a.is_anomaly THEN 1 ELSE 0 END AS anomaly
   FROM gold.ohlcv_1m o
   LEFT JOIN gold.liquidations_1m l ON l.symbol = o.symbol AND l.minute = o.minute AND o.exchange = 'binance'
+  LEFT JOIN gold.predictions_vol_shock p ON p.symbol = o.symbol AND p.exchange = o.exchange AND p.minute = o.minute
+  LEFT JOIN gold.anomalies a ON a.symbol = o.symbol AND a.minute = o.minute AND o.exchange = 'binance'
   WHERE o.open > 0 AND o.close > 0
 ),
 base AS (
@@ -19,8 +23,8 @@ base AS (
          100 * (exp(sum(log_ret)) - 1) AS return_pct,
          stddev_pop(log_ret) * sqrt(count(*)) AS realized_vol,
          sum(liq_usd) AS liq_usd,
-         CAST(0 AS BIGINT) AS shock_alerts,  -- P5 : gold.predictions_vol_shock (alert_level = 'rouge')
-         CAST(0 AS BIGINT) AS anomalies      -- P5 : gold.anomalies (is_anomaly)
+         sum(shock_alert) AS shock_alerts,  -- minutes en alerte rouge du modèle
+         sum(anomaly) AS anomalies          -- minutes atypiques du KMeans
   FROM minutes
   GROUP BY date, asset_class, symbol, exchange, market_session
 )

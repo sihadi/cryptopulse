@@ -12,12 +12,24 @@ from pathlib import Path
 
 from cryptopulse.audit import pipeline_run
 from cryptopulse.config import BATCH_CONF, get_spark, table_location
+from cryptopulse.delta_io import ensure_table
 
 SQL = Path(__file__).resolve().parents[1] / "sql" / "cube_market_daily.sql"
 CUBE = "gold.cube_market_daily"
+# Colonnes lues par le cube ; tables créées vides si le modèle n'a pas encore tourné (première installation).
+ML_TABLES = {
+    "gold.predictions_vol_shock": "symbol string, exchange string, minute timestamp, proba double, "
+                                  "alert_level string, model_version string, mlflow_run_id string, "
+                                  "_gold_ts timestamp, _pipeline_run_id string",
+    "gold.anomalies": "symbol string, minute timestamp, cluster int, distance double, is_anomaly boolean, "
+                      "_gold_ts timestamp, _pipeline_run_id string",
+}
 
 
 def run(spark) -> int:
+    for name, schema in ML_TABLES.items():
+        if not spark.catalog.tableExists(name):
+            ensure_table(spark, name, spark.createDataFrame([], schema))
     cube = spark.sql(SQL.read_text(encoding="utf-8"))
     (cube.write.format("delta").mode("overwrite").option("overwriteSchema", "true")
      .option("path", table_location("gold", "cube_market_daily")).saveAsTable(CUBE))
