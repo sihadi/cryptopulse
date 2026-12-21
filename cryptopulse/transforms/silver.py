@@ -13,6 +13,7 @@ from __future__ import annotations
 from pyspark.sql import Column, DataFrame, Window
 from pyspark.sql import functions as F
 
+from cryptopulse.envelope import COIN_MARGINED
 from cryptopulse.privacy import decrypt_col, pseudonym_col
 
 # Colonnes techniques communes (5.2) ; `_dq_suite_version` est ajoutée par la validation.
@@ -160,7 +161,8 @@ def liquidations(bronze: DataFrame, pipeline_run_id: str) -> DataFrame:
     df = (
         of_type(bronze, "liquidation")
         .withColumn("side", F.upper(_p("o.S"))).withColumn("price", price).withColumn("qty", qty)
-        .withColumn("quote_qty", price * qty)
+        .withColumn("quote_qty", F.when(~F.col("symbol").rlike(COIN_MARGINED), price * qty)  # sinon : nb de contrats
+                    .otherwise(qty * F.when(F.col("symbol").startswith("BTCUSD_"), 100).otherwise(10)))
     )
     return _select(_tech(df, pipeline_run_id), LIQUIDATIONS_COLUMNS)
 

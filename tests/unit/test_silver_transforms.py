@@ -63,6 +63,8 @@ def test_other_market_tables(spark_local):
              {"e": "markPriceUpdate", "s": "BTCUSDT", "p": "77005", "i": "77003", "r": "0.0001", "T": TS + 3600000}),
         _env("binance_futures", "ETHUSDT", "liquidation", "liq|1",
              {"e": "forceOrder", "o": {"s": "ETHUSDT", "S": "SELL", "q": "2", "p": "2900", "ap": "2895", "T": TS}}),
+        _env("binance_futures", "BTCUSD_PERP", "liquidation", "liq|2",
+             {"e": "forceOrder", "o": {"s": "BTCUSD_PERP", "S": "SELL", "q": "403", "p": "44490", "T": TS}}),
         _env("gold_api", "XAU", "spot", "x", {"name": "Gold", "price": 3657.75, "symbol": "XAU"}, asset_class="gold"),
         make_envelope(source="alternative_me", source_type="rest", asset_class="sentiment", symbol="FNG",
                       event_type="fng", event_ts=TS, native_id="f",
@@ -73,8 +75,10 @@ def test_other_market_tables(spark_local):
     assert (book.bid, book.ask, book.ask_qty) == (77000.0, 77001.0, 2.0)
     fund = S.funding(bronze, "r").collect()[0]
     assert fund.funding_rate == 0.0001 and fund.index_price == 77003.0
-    liq = S.liquidations(bronze, "r").collect()[0]
-    assert liq.side == "SELL" and liq.price == 2895.0 and liq.quote_qty == 5790.0
+    liq = {r.symbol: r for r in S.liquidations(bronze, "r").collect()}
+    eth = liq["ETHUSDT"]
+    assert eth.side == "SELL" and eth.price == 2895.0 and eth.quote_qty == 5790.0
+    assert liq["BTCUSD_PERP"].quote_qty == 40300.0  # quantité en contrats de 100 USD
     spot = S.gold_spot(bronze, "r").collect()[0]
     assert spot.price == 3657.75 and spot.source == "gold_api"
     assert spot.market_closed is True  # TS = samedi 19/12/2026 10:00 UTC : or spot fermé

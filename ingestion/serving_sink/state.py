@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import math
 
+from cryptopulse.envelope import notional_usd
+
 EXCHANGES = {"binance": ("binance", "spot"), "binance_futures": ("binance", "perp"), "coinbase": ("coinbase", "spot"),
              "kraken": ("kraken", "spot"), "gold_api": ("gold_api", "spot")}
 BTC, XAU = ("binance", "spot", "BTCUSDT"), ("gold_api", "spot", "XAU")
@@ -47,7 +49,8 @@ def parse_liquidation(env: dict) -> tuple | None:
     price, qty = number(order.get("ap")) or number(order.get("p")), number(order.get("q"))
     if price is None or qty is None or order.get("S") not in ("BUY", "SELL"):
         return None
-    return env["event_id"], env["event_ts"] / 1000, env["symbol"], order["S"], price, qty, price * qty
+    return env["event_id"], env["event_ts"] / 1000, env["symbol"], order["S"], price, qty, notional_usd(
+        env["symbol"], price, qty)
 
 
 def premiums(last: dict, now: float) -> dict[str, float]:

@@ -41,6 +41,12 @@ def test_liquidation_uses_average_price():
     assert parse_liquidation(env("binance_futures", "BTCUSDT", "liquidation", {"o": {**order, "S": "?"}})) is None
 
 
+def test_coin_margined_liquidations_count_contracts():
+    order = {"S": "SELL", "ap": "44490", "q": "403"}  # 403 contrats de 100 USD, pas 403 bitcoins
+    for symbol, usd in (("BTCUSD_PERP", 40300), ("ETHUSD_270326", 4030), ("BTCUSD1", 44490 * 403)):
+        assert parse_liquidation(env("binance_futures", symbol, "liquidation", {"o": order}))[-1] == usd
+
+
 def test_premiums_need_recent_quotes_on_both_sides():
     last = {BTC: ("crypto", 100.0, 1000.0), ("coinbase", "spot", "BTCUSD"): ("crypto", 101.0, 1000.0),
             ("binance", "spot", "PAXGUSDT"): ("gold", 4040.0, 1000.0), XAU: ("gold", 4000.0, 700.0)}
