@@ -1,0 +1,1076 @@
+{
+ "uid": "marches-temps-reel",
+ "title": "CryptoPulse · Marchés en temps réel",
+ "tags": [
+  "cryptopulse",
+  "métier"
+ ],
+ "timezone": "utc",
+ "schemaVersion": 41,
+ "version": 1,
+ "editable": false,
+ "graphTooltip": 1,
+ "refresh": "5s",
+ "time": {
+  "from": "now-30m",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "title": "BTC (Binance)",
+   "type": "stat",
+   "description": "Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 5,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT price AS value FROM serving.live_prices WHERE exchange='binance' AND market='spot' AND symbol='BTCUSDT' AND ts > now() - interval '5 minutes' ORDER BY ts DESC LIMIT 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 2,
+   "title": "ETH (Binance)",
+   "type": "stat",
+   "description": "Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 5,
+    "y": 0,
+    "w": 5,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT price AS value FROM serving.live_prices WHERE exchange='binance' AND market='spot' AND symbol='ETHUSDT' AND ts > now() - interval '5 minutes' ORDER BY ts DESC LIMIT 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 3,
+   "title": "PAXG, or numérique",
+   "type": "stat",
+   "description": "Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 10,
+    "y": 0,
+    "w": 5,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT price AS value FROM serving.live_prices WHERE exchange='binance' AND market='spot' AND symbol='PAXGUSDT' AND ts > now() - interval '5 minutes' ORDER BY ts DESC LIMIT 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 4,
+   "title": "Or spot (once)",
+   "type": "stat",
+   "description": "Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 15,
+    "y": 0,
+    "w": 5,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT price AS value FROM serving.live_prices WHERE exchange='gold_api' AND market='spot' AND symbol='XAU' AND ts > now() - interval '5 minutes' ORDER BY ts DESC LIMIT 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "text",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 5,
+   "title": "Retard de l'affichage",
+   "type": "stat",
+   "description": "Âge du dernier prix écrit dans PostgreSQL.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 20,
+    "y": 0,
+    "w": 4,
+    "h": 4
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT extract(epoch FROM now() - max(ts)) AS value FROM serving.live_prices"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#0aac23",
+        "value": null
+       },
+       {
+        "color": "#fbb315",
+        "value": 30
+       },
+       {
+        "color": "#dc3c3d",
+        "value": 60
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "auto"
+   }
+  },
+  {
+   "id": 6,
+   "title": "Bitcoin par plateforme (USD)",
+   "type": "timeseries",
+   "description": "Prix au comptant, un point toutes les 5 s.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ts AS time, CASE WHEN exchange='binance' AND market='spot' AND symbol='BTCUSDT' THEN 'Binance' WHEN exchange='coinbase' AND market='spot' AND symbol='BTCUSD' THEN 'Coinbase' WHEN exchange='kraken' AND market='spot' AND symbol='BTCUSD' THEN 'Kraken' END AS metric, price AS value FROM serving.live_prices WHERE $__timeFilter(ts) AND ((exchange='binance' AND market='spot' AND symbol='BTCUSDT') OR (exchange='coinbase' AND market='spot' AND symbol='BTCUSD') OR (exchange='kraken' AND market='spot' AND symbol='BTCUSD')) ORDER BY ts"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 120000
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "decimals": 2
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Binance"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Coinbase"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Kraken"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 7,
+   "title": "Or : spot, jeton PAXG et perpétuel (USD l'once)",
+   "type": "timeseries",
+   "description": "L'or au comptant est fermé du vendredi 21 h au dimanche 22 h UTC.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ts AS time, CASE WHEN exchange='gold_api' AND market='spot' AND symbol='XAU' THEN 'Or spot' WHEN exchange='binance' AND market='spot' AND symbol='PAXGUSDT' THEN 'PAXG' WHEN exchange='binance' AND market='perp' AND symbol='XAUUSDT' THEN 'Perpétuel XAUUSDT' END AS metric, price AS value FROM serving.live_prices WHERE $__timeFilter(ts) AND ((exchange='gold_api' AND market='spot' AND symbol='XAU') OR (exchange='binance' AND market='spot' AND symbol='PAXGUSDT') OR (exchange='binance' AND market='perp' AND symbol='XAUUSDT')) ORDER BY ts"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 120000
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "decimals": 2
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Or spot"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "PAXG"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Perpétuel XAUUSDT"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 8,
+   "title": "Primes de l'or numérique sur l'or spot",
+   "type": "timeseries",
+   "description": "Prix / or spot − 1.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 12,
+    "h": 7
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ts AS time, CASE name WHEN 'paxg_premium_vs_spot' THEN 'PAXG' WHEN 'xauusdt_premium_vs_spot' THEN 'Perpétuel XAUUSDT' END AS metric, value FROM serving.live_premiums WHERE $__timeFilter(ts) AND name IN ('paxg_premium_vs_spot','xauusdt_premium_vs_spot') ORDER BY ts"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 120000
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "decimals": 3
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "PAXG"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Perpétuel XAUUSDT"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 9,
+   "title": "Primes du bitcoin sur Binance",
+   "type": "timeseries",
+   "description": "Prix / Binance BTCUSDT − 1 : contient aussi l'écart entre le dollar et l'USDT.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 12,
+    "w": 12,
+    "h": 7
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT ts AS time, CASE name WHEN 'btc_premium_coinbase' THEN 'Coinbase' WHEN 'btc_premium_kraken' THEN 'Kraken' END AS metric, value FROM serving.live_premiums WHERE $__timeFilter(ts) AND name IN ('btc_premium_coinbase','btc_premium_kraken') ORDER BY ts"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 120000
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "decimals": 3
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Coinbase"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Kraken"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 10,
+   "title": "Probabilité de choc de volatilité à 15 min",
+   "type": "timeseries",
+   "description": "Modèle champion MLflow. Orange à partir de 0,4, rouge à partir de 0,7. L'axe porte la minute de marché : la prédiction arrive avec le retard de Gold.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 19,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT minute AS time, symbol AS metric, proba AS value FROM serving.live_predictions WHERE $__timeFilter(minute) ORDER BY minute"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": 600000,
+      "thresholdsStyle": {
+       "mode": "dashed"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "transparent",
+        "value": null
+       },
+       {
+        "color": "#fbb315",
+        "value": 0.4
+       },
+       {
+        "color": "#dc3c3d",
+        "value": 0.7
+       }
+      ]
+     },
+     "min": 0,
+     "max": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "BTCUSDT"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "ETHUSDT"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#d28e05"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "PAXGUSDT"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 11,
+   "title": "Dernières prédictions",
+   "type": "table",
+   "description": "Dernière prédiction de chaque actif ; latence entre la minute de marché et la prédiction.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 19,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT DISTINCT ON (symbol) symbol AS \"Actif\", minute AS \"Minute de marché\", proba AS \"Probabilité\", alert_level AS \"Alerte\", extract(epoch FROM scored_at - minute) AS \"Latence\", 'v' || model_version AS \"Modèle\" FROM serving.live_predictions ORDER BY symbol, minute DESC"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Probabilité"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "decimals",
+        "value": 1
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Latence"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "s"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Alerte"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "mappings",
+        "value": [
+         {
+          "type": "value",
+          "options": {
+           "vert": {
+            "color": "#0aac23",
+            "text": "● vert"
+           },
+           "orange": {
+            "color": "#fbb315",
+            "text": "▲ orange"
+           },
+           "rouge": {
+            "color": "#dc3c3d",
+            "text": "■ rouge"
+           }
+          }
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  },
+  {
+   "id": 12,
+   "title": "Liquidations par minute (USD, tous symboles)",
+   "type": "timeseries",
+   "description": "Binance Futures : un ordre de vente ferme une position longue.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 27,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "time_series",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT $__timeGroupAlias(event_ts, '1m', 0), CASE side WHEN 'SELL' THEN 'Positions longues' ELSE 'Positions courtes' END AS metric, sum(quote_usd) AS value FROM serving.live_liquidations WHERE $__timeFilter(event_ts) GROUP BY 1, 2 ORDER BY 1"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "currencyUSD",
+     "custom": {
+      "lineWidth": 0,
+      "fillOpacity": 100,
+      "showPoints": "never",
+      "spanNulls": 120000,
+      "drawStyle": "bars",
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Positions longues"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#338ced"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Positions courtes"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#e76624"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 13,
+   "title": "Plus grosses liquidations de la période",
+   "type": "table",
+   "description": "",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "serving"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 27,
+    "w": 12,
+    "h": 8
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "serving"
+     },
+     "format": "table",
+     "rawQuery": true,
+     "editorMode": "code",
+     "rawSql": "SELECT event_ts AS \"Heure\", symbol AS \"Contrat\", CASE side WHEN 'SELL' THEN 'longue' ELSE 'courte' END AS \"Position\", price AS \"Prix\", quote_usd AS \"Montant\" FROM serving.live_liquidations WHERE $__timeFilter(event_ts) ORDER BY quote_usd DESC LIMIT 10"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Montant"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "currencyUSD"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {}
+  }
+ ],
+ "templating": {
+  "list": []
+ },
+ "annotations": {
+  "list": []
+ }
+}

@@ -6,7 +6,7 @@ partie des trades d'une minute), avec les mêmes fonctions que le batch (`transf
 `gold.ohlcv_1m` avec `layer_source='speed'` sans jamais remplacer une ligne batch. Les indicateurs des séries
 touchées sont recalculés avec 70 min de contexte (fenêtres jusqu'à 60 min) puis seules les minutes touchées sont
 écrites. Le transversal crypto × or, les liquidations et le risque sont recalculés par `gold_batch.py` ; les tables
-`serving.*` de Grafana arrivent en P7.
+`serving.*` de Grafana sont remplies par `ingestion/serving_sink` et `scoring_stream.py` (Q-51).
 """
 
 from __future__ import annotations

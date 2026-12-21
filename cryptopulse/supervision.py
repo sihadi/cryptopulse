@@ -15,6 +15,8 @@ import threading
 import time
 from pathlib import Path
 
+from cryptopulse.metrics import exposition, push
+
 CONTROL_DIR = Path(os.environ.get("CONTROL_DIR", Path(__file__).resolve().parents[1] / "data" / "control"))
 RESTART_EXIT_CODE = 75
 HEARTBEAT_S = 15
@@ -33,6 +35,22 @@ def query_states(spark, started_at: float) -> list[dict]:
         p = q.lastProgress
         out.append({"name": q.name, "last_progress": _parse_ts(p["timestamp"]) if p else started_at})
     return out
+
+
+def progress_metrics(service: str, progresses: list[dict], now: float) -> str:
+    """Métriques Prometheus du dernier micro-lot de chaque requête ; `stream_kafka_lag` seulement pour une source Kafka
+    (Spark ne valide pas ses offsets dans Kafka : le Kafka Exporter ne voit pas son retard)."""
+    body = exposition({"stream_heartbeat_timestamp_seconds": now}, {"service": service})
+    for p in progresses:
+        samples = {"stream_last_progress_timestamp_seconds": _parse_ts(p["timestamp"]),
+                   "stream_input_rows": p.get("numInputRows") or 0,
+                   "stream_batch_duration_seconds": (p.get("batchDuration") or 0) / 1000}
+        lags = [float((s.get("metrics") or {})["maxOffsetsBehindLatest"]) for s in p.get("sources") or []
+                if "maxOffsetsBehindLatest" in (s.get("metrics") or {})]
+        if lags:
+            samples["stream_kafka_lag"] = max(lags)
+        body += exposition(samples, {"service": service, "query": p["name"]})
+    return body
 
 
 def beat(service: str, queries: list[dict], started_at: float, now: float, directory: Path = CONTROL_DIR,
@@ -63,6 +81,9 @@ def start_watchdog(spark, service: str) -> threading.Thread:
                         expected=expected):
                     print(f"[supervision] redémarrage de {service} demandé par Airflow", flush=True)
                     os._exit(RESTART_EXIT_CODE)
+                progresses = [q.lastProgress for q in spark.streams.active]
+                push("spark-streaming", progress_metrics(service, [json.loads(p.json) for p in progresses if p],
+                                                         time.time()), service)
             except Exception as exc:  # la supervision ne doit jamais arrêter le flux
                 print(f"[supervision] {service} : {type(exc).__name__}: {exc}", flush=True)
             time.sleep(HEARTBEAT_S)
