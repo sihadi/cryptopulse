@@ -12,7 +12,11 @@ from __future__ import annotations
 
 import argparse
 import os
+import shutil
+import tempfile
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date
 
 from pyspark.sql import functions as F
@@ -35,12 +39,33 @@ def check_quarantine(rows: int, quarantined: int, limit: float = MAX_QUARANTINE_
         raise RuntimeError(f"quarantaine {quarantined}/{rows} = {quarantined / rows:.1%} > {limit:.0%}")
 
 
+def day_archives(spark, day: date):
+    """Lignes Bronze des archives du jour, par chemins exacts : Delta ne lit que les fichiers utiles (Q-50)."""
+    bronze = spark.table("bronze.batch_binance_trades")
+    names = [r[0] for r in bronze.select("_source_file").distinct().collect()]
+    return bronze.where(F.col("_source_file").isin([n for n in names if n.endswith(f"-{day:%Y-%m-%d}.zip")]))
+
+
+@contextmanager
+def staged(spark, df, key: str = "event_id") -> Iterator:
+    """`df` sans doublon de `key`, matérialisé en Parquet temporaire. Un `persist()` du lot prenait la mémoire du MERGE,
+    et dédoublonner systématiquement triait des millions de lignes complètes pour rien (Q-50)."""
+    local = tempfile.mkdtemp(prefix="silver_batch_") if spark.sparkContext.master.startswith("local") else None
+    path = f"file://{local}/lot" if local else f"s3a://checkpoints/staging/{uuid.uuid4().hex}"
+    try:
+        df.write.parquet(path)
+        lot = spark.read.parquet(path)
+        total, distinct = lot.agg(F.count(F.lit(1)), F.countDistinct(key)).first()  # une clé NULL compte comme écart
+        yield lot if total == distinct else lot.dropDuplicates([key])
+    finally:
+        if local:
+            shutil.rmtree(local, ignore_errors=True)
+
+
 def run(spark, day: date, run_id: str) -> dict[str, int]:
     """Trades spot des archives quotidiennes du jour `day` → `silver.trades` ; renvoie les décomptes."""
-    bronze = spark.table("bronze.batch_binance_trades").where(F.col("_source_file").endswith(f"-{day:%Y-%m-%d}.zip"))
-    trades = (S.trades_from_archive(bronze, run_id).where(F.to_date("event_ts") == F.lit(day))
-              .dropDuplicates(["event_id"]).persist())
-    try:
+    parsed = S.trades_from_archive(day_archives(spark, day), run_id).where(F.to_date("event_ts") == F.lit(day))
+    with staged(spark, parsed) as trades:
         v = validate(trades, "trades", run_id)
         version = int(f"{day:%Y%m%d}")
         if v.bad_count:
@@ -48,8 +73,6 @@ def run(spark, day: date, run_id: str) -> dict[str, int]:
         append_once(spark.createDataFrame(v.dq_rows, DQ_RESULTS_SCHEMA), DQ_RESULTS, "silver_batch:dq:trades", version)
         merge_insert_only(spark, "trades", v.good)
         out = {"rows": trades.count(), "quarantine": v.bad_count}
-    finally:
-        trades.unpersist()
     print(f"[silver_batch] {day} silver.trades : {out}", flush=True)
     return out
 
