@@ -174,6 +174,7 @@ def _bronze_stream(spark, table: str, start_latest: bool):
 def main() -> None:
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"silver_stream-{uuid.uuid4().hex[:12]}"
     spark = get_spark("cryptopulse-silver-stream", extra_conf={
+        "spark.driver.memory": os.environ.get("STREAM_DRIVER_MEMORY", "1g"),
         "spark.cores.max": os.environ.get("STREAM_CORES_MAX", "1"),
         "spark.executor.memory": os.environ.get("STREAM_EXECUTOR_MEMORY", "1g"),
         "spark.scheduler.mode": "FAIR",  # la voie rapide de quarantaine passe entre les tâches des MERGE

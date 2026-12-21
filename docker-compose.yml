@@ -412,9 +412,10 @@ services:
       spark-master: { condition: service_healthy }
       hive-metastore: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
-    command: ["python", "/opt/cryptopulse/spark/jobs/bronze_stream.py"]
+    # *_MASTER_URL=local[N] (.env) : une seule JVM au lieu de driver + exécuteur, sur une machine courte en RAM (Q-43)
+    command: ["sh", "-c", "SPARK_MASTER_URL=${BRONZE_MASTER_URL:-spark://spark-master:7077} STREAM_DRIVER_MEMORY=${BRONZE_DRIVER_MEMORY:-1g} exec python /opt/cryptopulse/spark/jobs/bronze_stream.py"]
     restart: unless-stopped
-    mem_limit: 1536m
+    mem_limit: ${BRONZE_MEM_LIMIT:-1536m}
 
   silver-stream:
     <<: *spark-common
@@ -425,9 +426,9 @@ services:
       hive-metastore: { condition: service_healthy }
     # Great Expectations (driver seulement) vient de .pydeps tant que l'image n'est pas reconstruite (Q-35).
     # SILVER_MARKET_EPOCH (.env) : repartir des derniers événements Bronze avec un nouveau checkpoint (Q-41).
-    command: ["sh", "-c", "SILVER_MARKET_EPOCH=${SILVER_MARKET_EPOCH:-} PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps exec python /opt/cryptopulse/spark/jobs/silver_stream.py"]
+    command: ["sh", "-c", "SILVER_MARKET_EPOCH=${SILVER_MARKET_EPOCH:-} SILVER_MAX_FILES=${SILVER_MAX_FILES:-1000} SPARK_MASTER_URL=${SILVER_MASTER_URL:-spark://spark-master:7077} STREAM_DRIVER_MEMORY=${SILVER_DRIVER_MEMORY:-1g} PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps exec python /opt/cryptopulse/spark/jobs/silver_stream.py"]
     restart: unless-stopped
-    mem_limit: 1536m
+    mem_limit: ${SILVER_MEM_LIMIT:-1536m}
 
   # P5 : speed Silver → Gold (gold_stream) + scoring du champion MLflow chaque minute, dans UNE application Spark
   # locale (le worker n'a que 2 cœurs, pris par bronze et silver) ; MLflow vient de .pydeps (Q-35, Q-39).
