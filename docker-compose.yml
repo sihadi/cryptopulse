@@ -18,7 +18,7 @@ x-spark-common: &spark-common
     - ./:/opt/cryptopulse
     # réglages Spark lus depuis le dépôt (sans rebuild de l'image) ; l'image en garde une copie par défaut
     - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
-  environment:
+  environment: &spark-env
     <<: *s3-etl-env
     POSTGRES_USER: ${POSTGRES_USER}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -32,6 +32,39 @@ x-spark-common: &spark-common
     # un redémarrage du serveur MLflow prend ~10 min sur ce disque : le client réessaie au lieu d'échouer
     MLFLOW_HTTP_REQUEST_MAX_RETRIES: "10"
     MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR: "2"
+
+# Airflow 3.4.0 dans l'image Spark (paquets isolés dans le volume airflow-deps, `make airflow-deps`, Q-45) : les tâches lancent
+# directement les jobs Spark, sans socket Docker. AIRFLOW_HOME = data/airflow (ignoré par Git), partagé par les services.
+x-airflow-common: &airflow-common
+  <<: *spark-common
+  profiles: [orchestration]
+  restart: unless-stopped
+  volumes:
+    - ./:/opt/cryptopulse
+    - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+    - airflow-deps:/opt/airflowdeps:ro
+  environment:
+    <<: *spark-env
+    PYTHONPATH: /opt/airflowdeps:/opt/cryptopulse/airflow/dags
+    AIRFLOW_HOME: /opt/cryptopulse/data/airflow
+    AIRFLOW__CORE__DAGS_FOLDER: /opt/cryptopulse/airflow/dags
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "2"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: utc
+    AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: "300"  # imports lents depuis le disque de développement
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin,viewer:viewer"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__DAG_PROCESSOR__DAG_FILE_PROCESSOR_TIMEOUT: "300"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__OPENLINEAGE__NAMESPACE: cryptopulse
+    AIRFLOW__OPENLINEAGE__TRANSPORT: '{"type": "file", "log_file_path": "/opt/cryptopulse/data/airflow/openlineage-airflow.jsonl", "append": true}'
+    ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
 
 services:
   # ------------------------------------------------------------------ core : bus d'événements
@@ -515,6 +548,50 @@ services:
       start_period: 600s
       start_interval: 5s
 
+  # ------------------------------------------------------------------ orchestration : Airflow 3.4 (P6)
+  airflow-init:
+    <<: *airflow-common
+    depends_on:
+      postgres: { condition: service_healthy }
+    command: ["python", "-m", "airflow", "db", "migrate"]
+    restart: "no"
+    mem_limit: 1g
+
+  airflow-apiserver:
+    <<: *airflow-common
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    command: ["python", "-m", "airflow", "api-server", "--port", "8080"]
+    ports:
+      - "${AIRFLOW_HOST_PORT:-8085}:8080"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "python", "-S", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/api/v2/monitor/health', timeout=8)"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 900s
+
+  airflow-scheduler:  # LocalExecutor : les jobs Spark des DAG tournent dans ce conteneur
+    <<: *airflow-common
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    command: ["python", "-m", "airflow", "scheduler"]
+    mem_limit: ${AIRFLOW_SCHEDULER_MEM_LIMIT:-6g}
+    healthcheck:
+      test: ["CMD", "python", "-S", "-c", "import urllib.request as u; u.urlopen('http://localhost:8974/health', timeout=8)"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 900s
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    command: ["python", "-m", "airflow", "dag-processor"]
+    mem_limit: 1g
+
   # ------------------------------------------------------------------ tools : tests et CI locale
   dev:
     <<: *spark-common
@@ -523,6 +600,7 @@ services:
     mem_limit: ${DEV_MEM_LIMIT:-5g}
 
 volumes:
+  airflow-deps:
   kafka-data:
   pg-data:
   seaweed-data:
