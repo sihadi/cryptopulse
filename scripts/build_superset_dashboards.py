@@ -107,8 +107,8 @@ DASHBOARDS = [
          number("Jours couverts", "v_market_sessions", "COUNT(DISTINCT day)", "d", "jours présents dans le cube")],
         [line("Bitcoin et or, base 100", "v_btc_vs_gold", "hour",
               [metric("MAX(btc_index)", "BTC"), metric("MAX(xauusdt_index)", "XAUUSDT")], ",.1f", width=12,
-              description="100 = première heure de l'historique. Or : contrat perpétuel XAUUSDT. Les jours sans "
-                          "données sont reliés par un trait droit.")],
+              description="100 = première heure commune aux deux. Or : contrat perpétuel XAUUSDT. La courbe "
+                          "s'interrompt quand les données manquent.")],
         [bar("Volume par session de marché", "v_market_sessions", "market_session",
              [metric("SUM(quote_volume_usd)", "Volume (USD)")], "$.3s", groupby=["asset_class"], stack="Stack",
              description="Heures UTC : Asie 0–8, Europe 8–13, US 13–21, Nuit 21–24."),

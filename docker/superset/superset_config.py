@@ -7,8 +7,8 @@ SQLALCHEMY_DATABASE_URI = (f"postgresql+psycopg2://{os.environ['POSTGRES_USER']}
                            "@postgres:5432/superset")
 BABEL_DEFAULT_LOCALE = "fr"
 LANGUAGES = {"fr": {"flag": "fr", "name": "Français"}, "en": {"flag": "us", "name": "English"}}
-# Données quotidiennes : un cache en mémoire de 10 min évite de rejouer les requêtes Trino à chaque affichage
-CACHE_CONFIG = {"CACHE_TYPE": "SimpleCache", "CACHE_DEFAULT_TIMEOUT": 600}
+# Données quotidiennes : un cache en mémoire de 6 h évite de rejouer les requêtes Trino à chaque affichage
+CACHE_CONFIG = {"CACHE_TYPE": "SimpleCache", "CACHE_DEFAULT_TIMEOUT": 21600}
 DATA_CACHE_CONFIG = CACHE_CONFIG
 SUPERSET_WEBSERVER_TIMEOUT = 180
 SQLLAB_TIMEOUT = 180
