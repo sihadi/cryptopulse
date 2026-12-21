@@ -142,7 +142,7 @@ def split_metrics(val, test, context) -> tuple[dict, np.ndarray, np.ndarray]:
 
 
 def train(spark, features_table: str = FEATURES_TABLE, max_rows: int | None = None,
-          grid: dict | None = None, register: bool = True) -> dict:
+          grid: dict | None = None, register: bool = True, promote_model: bool = True) -> dict:
     import mlflow
     import mlflow.spark
 
@@ -253,7 +253,7 @@ def train(spark, features_table: str = FEATURES_TABLE, max_rows: int | None = No
 
     summary = {"run_id": parent.info.run_id, "best": best, "best_gbt": best_gbt, "baseline": base,
                "results": results, "ablation_delta_auc_pr": delta, "delta_version": delta_version}
-    if register and info is not None:
+    if promote_model and info is not None:
         summary["promotion"] = promote(MODEL_NAME, info.registered_model_version, chosen["test_auc_pr"],
                                        base["test_auc_pr"])
     return summary
@@ -264,9 +264,11 @@ def main(argv: list[str] | None = None) -> int:
 
     ap = argparse.ArgumentParser(description="Entraîne et compare les modèles de choc de volatilité.")
     ap.add_argument("--max-rows", type=int, default=None, help="limite (tests rapides)")
+    ap.add_argument("--no-promote", action="store_true",
+                    help="enregistre la version sans toucher aux alias (décision prise par le DAG, ml/promote.py)")
     args = ap.parse_args(argv)
     spark = get_spark("cryptopulse-train", extra_conf=ML_CONF)
-    s = train(spark, max_rows=args.max_rows)
+    s = train(spark, max_rows=args.max_rows, promote_model=not args.no_promote)
     print(f"[train] run={s['run_id']} meilleur={s['best']} AUC-PR test={s['results'][s['best']]['test_auc_pr']:.4f} "
           f"baseline={s['baseline']['test_auc_pr']:.4f} delta or={s['ablation_delta_auc_pr']:+.4f} "
           f"promotion={s.get('promotion')}", flush=True)
