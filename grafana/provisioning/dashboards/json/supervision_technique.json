@@ -159,8 +159,12 @@
       "mode": "absolute",
       "steps": [
        {
-        "color": "#0aac23",
+        "color": "text",
         "value": null
+       },
+       {
+        "color": "#0aac23",
+        "value": 0
        },
        {
         "color": "#fbb315",
@@ -171,7 +175,8 @@
         "value": 180
        }
       ]
-     }
+     },
+     "noValue": "aucun job actif"
     },
     "overrides": []
    },
@@ -218,7 +223,7 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "cps",
+     "unit": "none",
      "custom": {
       "lineWidth": 2,
       "fillOpacity": 0,
@@ -341,7 +346,7 @@
       "type": "prometheus",
       "uid": "prometheus"
      },
-     "expr": "time() - last_event_timestamp_seconds",
+     "expr": "last_event_age_seconds",
      "legendFormat": "{{source}}",
      "instant": false
     }
@@ -574,7 +579,7 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "cps",
+     "unit": "none",
      "custom": {
       "lineWidth": 2,
       "fillOpacity": 0,
@@ -772,7 +777,8 @@
      },
      "color": {
       "mode": "palette-classic"
-     }
+     },
+     "noValue": "aucune"
     },
     "overrides": []
    },

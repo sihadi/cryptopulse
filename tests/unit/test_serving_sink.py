@@ -71,6 +71,8 @@ def test_grafana_provisioning_is_consistent():
     rules = yaml.safe_load((GRAFANA / "alerting/cryptopulse.yml").read_text("utf-8"))["groups"][0]["rules"]
     assert {"source-muette", "or-spot-muet", "lag-kafka", "quarantaine", "choc-volatilite"} <= {r["uid"] for r in rules}
     assert all(r["data"][0]["datasourceUid"] in uids for r in rules)
+    silent_gold = next(r for r in rules if r["uid"] == "or-spot-muet")
+    assert "or vector(0)" in silent_gold["data"][0]["model"]["expr"]  # aucune cotation reçue = alerte, pas « Normal »
 
 
 def test_sink_reads_existing_topics():

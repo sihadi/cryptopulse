@@ -20,7 +20,7 @@
    "id": 1,
    "title": "BTC (Binance)",
    "type": "stat",
-   "description": "Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
+   "description": "USD. Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "serving"
@@ -46,7 +46,7 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "currencyUSD",
+     "unit": "locale",
      "color": {
       "mode": "thresholds"
      },
@@ -58,7 +58,9 @@
         "value": null
        }
       ]
-     }
+     },
+     "decimals": 2,
+     "noValue": "arrêté"
     },
     "overrides": []
    },
@@ -80,7 +82,7 @@
    "id": 2,
    "title": "ETH (Binance)",
    "type": "stat",
-   "description": "Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
+   "description": "USD. Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "serving"
@@ -106,7 +108,7 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "currencyUSD",
+     "unit": "locale",
      "color": {
       "mode": "thresholds"
      },
@@ -118,7 +120,9 @@
         "value": null
        }
       ]
-     }
+     },
+     "decimals": 2,
+     "noValue": "arrêté"
     },
     "overrides": []
    },
@@ -140,7 +144,7 @@
    "id": 3,
    "title": "PAXG, or numérique",
    "type": "stat",
-   "description": "Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
+   "description": "USD. Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "serving"
@@ -166,7 +170,7 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "currencyUSD",
+     "unit": "locale",
      "color": {
       "mode": "thresholds"
      },
@@ -178,7 +182,9 @@
         "value": null
        }
       ]
-     }
+     },
+     "decimals": 2,
+     "noValue": "arrêté"
     },
     "overrides": []
    },
@@ -200,7 +206,7 @@
    "id": 4,
    "title": "Or spot (once)",
    "type": "stat",
-   "description": "Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
+   "description": "USD. Dernier prix des 5 dernières minutes ; vide si la source est arrêtée.",
    "datasource": {
     "type": "grafana-postgresql-datasource",
     "uid": "serving"
@@ -226,7 +232,7 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "currencyUSD",
+     "unit": "locale",
      "color": {
       "mode": "thresholds"
      },
@@ -238,7 +244,9 @@
         "value": null
        }
       ]
-     }
+     },
+     "decimals": 2,
+     "noValue": "arrêté"
     },
     "overrides": []
    },
@@ -354,7 +362,7 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "currencyUSD",
+     "unit": "locale",
      "custom": {
       "lineWidth": 2,
       "fillOpacity": 0,
@@ -364,7 +372,7 @@
      "color": {
       "mode": "palette-classic"
      },
-     "decimals": 2
+     "decimals": 0
     },
     "overrides": [
      {
@@ -456,7 +464,7 @@
    ],
    "fieldConfig": {
     "defaults": {
-     "unit": "currencyUSD",
+     "unit": "locale",
      "custom": {
       "lineWidth": 2,
       "fillOpacity": 0,
@@ -466,7 +474,7 @@
      "color": {
       "mode": "palette-classic"
      },
-     "decimals": 2
+     "decimals": 0
     },
     "overrides": [
      {
@@ -810,6 +818,21 @@
         }
        }
       ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "XAUUSDT"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#00a888"
+        }
+       }
+      ]
      }
     ]
    },
@@ -1042,7 +1065,7 @@
      "format": "table",
      "rawQuery": true,
      "editorMode": "code",
-     "rawSql": "SELECT event_ts AS \"Heure\", symbol AS \"Contrat\", CASE side WHEN 'SELL' THEN 'longue' ELSE 'courte' END AS \"Position\", price AS \"Prix\", quote_usd AS \"Montant\" FROM serving.live_liquidations WHERE $__timeFilter(event_ts) ORDER BY quote_usd DESC LIMIT 10"
+     "rawSql": "SELECT event_ts AS \"Heure\", symbol AS \"Contrat\", CASE side WHEN 'SELL' THEN 'longue' ELSE 'courte' END AS \"Position\", quote_usd AS \"Montant (USD)\" FROM serving.live_liquidations WHERE $__timeFilter(event_ts) ORDER BY quote_usd DESC LIMIT 10"
     }
    ],
    "fieldConfig": {
@@ -1053,12 +1076,16 @@
      {
       "matcher": {
        "id": "byName",
-       "options": "Montant"
+       "options": "Montant (USD)"
       },
       "properties": [
        {
         "id": "unit",
-        "value": "currencyUSD"
+        "value": "locale"
+       },
+       {
+        "id": "decimals",
+        "value": 0
        }
       ]
      }
