@@ -13,6 +13,7 @@ x-s3-etl-env: &s3-etl-env
 x-spark-common: &spark-common
   image: cryptopulse/spark:4.2.1
   pull_policy: never
+  init: true  # récolte les processus zombies : sans lui, docker stop échoue sur les jobs Spark
   volumes:
     - ./:/opt/cryptopulse
     # réglages Spark lus depuis le dépôt (sans rebuild de l'image) ; l'image en garde une copie par défaut
