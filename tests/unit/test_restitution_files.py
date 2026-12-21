@@ -45,6 +45,12 @@ def test_four_dashboards_with_resolved_references():
         assert all(sum(board["position"][c]["meta"]["width"] for c in r["children"]) == 12 for r in rows), path.name
 
 
+def test_chart_names_are_unique():
+    for path in ZIPS:  # deux graphiques de même nom et même vue partageraient le même identifiant
+        names = [c["slice_name"] for n, c in read(path).items() if n.startswith("charts/")]
+        assert len(names) == len(set(names)), names
+
+
 def test_zip_files_match_their_definitions():
     b = builder()
     for slug, *spec in b.DASHBOARDS:
@@ -62,6 +68,13 @@ def test_metrics_only_use_known_columns():
             for m in [*params.get("metrics", []), *([params["metric"]] if "metric" in params else [])]:
                 used = set(re.findall(r"[A-Za-z_][A-Za-z_0-9]*", m["sqlExpression"])) - words
                 assert used <= set(b.DATASETS[tables[c["dataset_uuid"]]]), (c["slice_name"], used)
+
+
+def test_filters_have_no_subquery():
+    for path in ZIPS:  # refusé par Superset : ADHOC_SUBQUERY_NOT_ALLOWED_ERROR
+        for name, c in read(path).items():
+            if name.startswith("charts/"):
+                assert not any("SELECT" in f["sqlExpression"].upper() for f in c["params"]["adhoc_filters"]), name
 
 
 def test_no_personal_data_in_client_views():

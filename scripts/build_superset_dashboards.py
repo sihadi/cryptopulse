@@ -20,14 +20,15 @@ DB = "Trino CryptoPulse"
 
 T, V, D = "TIMESTAMP(3)", "VARCHAR", "DOUBLE"
 DATASETS = {
-    "v_btc_vs_gold": {"hour": T, "btc_usd": D, "xau_usd": D, "paxg_usd": D, "btc_index": D, "paxg_index": D,
-                      "btc_xau_ratio": D, "btc_xau_corr_24h": D, "paxg_premium_vs_spot": D,
+    "v_btc_vs_gold": {"hour": T, "btc_usd": D, "paxg_usd": D, "xauusdt_usd": D, "xau_usd": D, "btc_xau_ratio": D,
+                      "btc_xau_corr_24h": D, "paxg_premium_vs_xauusdt": D, "paxg_premium_vs_spot": D,
                       "xauusdt_premium_vs_spot": D, "btc_premium_coinbase": D, "btc_premium_kraken": D,
-                      "gold_market_closed": "BOOLEAN"},
+                      "btc_index": D, "paxg_index": D, "xauusdt_index": D},
     "v_market_sessions": {"day": T, "asset_class": V, "symbol": V, "exchange": V, "market_session": V,
                           "quote_volume_usd": D, "trades": "BIGINT", "return_pct": D, "realized_vol": D, "liq_usd": D},
     "v_top_risky_clients": {"day": T, "rank": "INTEGER", "client": V, "asset": V, "asset_exposure_usd": D,
-                            "exposure_usd": D, "var_95_1d_usd": D, "var_95_1d_pct": D, "history_days": "BIGINT"},
+                            "exposure_usd": D, "var_95_1d_usd": D, "var_95_1d_pct": D, "history_days": "BIGINT",
+                            "is_latest": "BOOLEAN"},
     "v_model_performance": {"symbol": V, "minute": T, "proba": D, "alert_level": V, "model_version": V,
                             "mlflow_run_id": V, "latency_min": D, "observed_shock": "INTEGER", "outcome": V},
     "v_model_comparison": {"model": V, "run_id": V, "trained_at": T, "auc_pr": D, "auc_roc": D, "f1": D,
@@ -62,7 +63,7 @@ def chart(name: str, dataset: str, viz: str, width: int = 6, height: int = 50, d
 def line(name: str, dataset: str, x: str, metrics: list[dict], fmt: str, **kw) -> dict:
     params = {"x_axis": x, "time_grain_sqla": None, "metrics": metrics, "groupby": [], "rich_tooltip": True,
               "show_legend": len(metrics) > 1 or bool(kw.get("groupby")), "y_axis_format": fmt, "markerEnabled": False,
-              "truncateYAxis": True, "y_axis_bounds": [None, None], "x_axis_time_format": "smart_date"}
+              "truncateYAxis": True, "y_axis_bounds": [None, None], "x_axis_time_format": "%d/%m %Hh"}
     return chart(name, dataset, "echarts_timeseries_line", **{**params, **kw})
 
 
@@ -87,20 +88,27 @@ def table(name: str, dataset: str, columns: list[tuple[str, str]], fmts: dict[st
         "query_mode": "aggregate", "groupby": dims, "metrics": metrics, "all_columns": [], "order_desc": desc,
         "timeseries_limit_metric": next(m for m in metrics if m["label"] == order), "server_page_length": 20,
         "column_config": {k: {"d3NumberFormat": v} for k, v in fmts.items()}, "table_timestamp_format": "%Y-%m-%d",
+        "show_cell_bars": False, "color_pn": False,
         **kw})
 
 
-LAST_DAY = "day = (SELECT max(day) FROM delta.gold.v_top_risky_clients)"
-USD, PCT = "$,.2f", ".2%"
+LAST_DAY = "is_latest"
+PCT = ".2%"
+# Une couleur par entité, la même sur tous les graphiques
+COLORS = {"BTC": "#257de0", "BTCUSDT": "#257de0", "PAXG": "#f47230", "PAXGUSDT": "#f47230", "XAUUSDT": "#00b894",
+          "ETHUSDT": "#f2a600", "SOLUSDT": "#ee7fac", "Coinbase": "#f47230", "Kraken": "#00b894", "crypto": "#257de0",
+          "gold": "#f47230", "silver": "#00b894", "choc annoncé": "#008a17", "calme confirmé": "#257de0",
+          "fausse alerte": "#f2a600", "choc manqué": "#ec4647", "non observé": "#c2c2c2"}
 DASHBOARDS = [
     ("marches_crypto_or", "Marchés crypto et or", "Volumes, volatilité et liquidations par session de marché", [
         [number("Volume échangé", "v_market_sessions", "SUM(quote_volume_usd)", "$.3s", "toutes plateformes"),
          number("Trades", "v_market_sessions", "SUM(trades)", ".3s", "toutes plateformes"),
          number("Liquidations", "v_market_sessions", "SUM(liq_usd)", "$.3s", "BTC, ETH, SOL, or et argent"),
          number("Jours couverts", "v_market_sessions", "COUNT(DISTINCT day)", "d", "jours présents dans le cube")],
-        [line("Bitcoin et or numérique, base 100", "v_btc_vs_gold", "hour",
-              [metric("MAX(btc_index)", "BTC"), metric("MAX(paxg_index)", "PAXG")], ",.1f", width=12,
-              description="100 = première heure de l'historique. Les jours sans données sont reliés par un trait.")],
+        [line("Bitcoin et or, base 100", "v_btc_vs_gold", "hour",
+              [metric("MAX(btc_index)", "BTC"), metric("MAX(xauusdt_index)", "XAUUSDT")], ",.1f", width=12,
+              description="100 = première heure de l'historique. Or : contrat perpétuel XAUUSDT. Les jours sans "
+                          "données sont reliés par un trait droit.")],
         [bar("Volume par session de marché", "v_market_sessions", "market_session",
              [metric("SUM(quote_volume_usd)", "Volume (USD)")], "$.3s", groupby=["asset_class"], stack="Stack",
              description="Heures UTC : Asie 0–8, Europe 8–13, US 13–21, Nuit 21–24."),
@@ -114,20 +122,21 @@ DASHBOARDS = [
                "Volume", width=12)],
     ]),
     ("or_numerique", "Or numérique ?", "Le bitcoin se comporte-t-il comme l'or ? L'or tokenisé suit-il l'or réel ?", [
-        [number("Onces d'or pour un bitcoin", "v_btc_vs_gold", "MAX_BY(btc_xau_ratio, hour)", ",.2f", "dernière heure"),
-         number("Corrélation BTC / or sur 24 h", "v_btc_vs_gold", "MAX_BY(btc_xau_corr_24h, hour)", ".2f",
-                "dernière heure ; 0 = aucun lien"),
+        [number("Onces d'or pour un bitcoin", "v_btc_vs_gold", "MAX_BY(btc_xau_ratio, hour)", ",.2f",
+                "dernière heure, perpétuel XAUUSDT"),
+         number("Corrélation moyenne BTC / or", "v_btc_vs_gold", "AVG(btc_xau_corr_24h)", ".2f",
+                "fenêtres de 24 h ; 0 = aucun lien, 1 = identiques"),
          number("Prime moyenne du PAXG", "v_btc_vs_gold", "AVG(paxg_premium_vs_spot)", PCT, "écart avec l'or spot"),
          number("Prime moyenne du XAUUSDT", "v_btc_vs_gold", "AVG(xauusdt_premium_vs_spot)", PCT,
                 "écart avec l'or spot")],
-        [line("Prix de l'once : or spot et PAXG", "v_btc_vs_gold", "hour",
-              [metric("MAX(xau_usd)", "Or spot"), metric("MAX(paxg_usd)", "PAXG")], "$,.0f"),
+        [line("Prix de l'once : PAXG et XAUUSDT", "v_btc_vs_gold", "hour",
+              [metric("MAX(paxg_usd)", "PAXG"), metric("MAX(xauusdt_usd)", "XAUUSDT")], "$,.0f"),
          line("Prix du bitcoin", "v_btc_vs_gold", "hour", [metric("MAX(btc_usd)", "BTC")], "$,.0f")],
         [line("Corrélation BTC / or sur 24 h", "v_btc_vs_gold", "hour",
               [metric("MAX(btc_xau_corr_24h)", "Corrélation")], ".2f", y_axis_bounds=[-1, 1],
-              description="Rendements d'une minute, fenêtre glissante de 24 h."),
-         line("Prime de l'or numérique sur l'or spot", "v_btc_vs_gold", "hour",
-              [metric("AVG(paxg_premium_vs_spot)", "PAXG"), metric("AVG(xauusdt_premium_vs_spot)", "XAUUSDT")], PCT)],
+              description="Rendements d'une minute, fenêtre glissante de 24 h ; or : perpétuel XAUUSDT."),
+         line("Prime du PAXG sur le XAUUSDT", "v_btc_vs_gold", "hour", [metric("AVG(paxg_premium_vs_xauusdt)", "PAXG")],
+              PCT, description="Écart de prix entre le jeton adossé à l'or et le contrat perpétuel.")],
         [line("Prime du bitcoin par plateforme", "v_btc_vs_gold", "hour",
               [metric("AVG(btc_premium_coinbase)", "Coinbase"), metric("AVG(btc_premium_kraken)", "Kraken")], ".3%",
               width=12, description="Par rapport à Binance ; contient l'écart entre le dollar et l'USDT.")],
@@ -227,8 +236,9 @@ def files(slug: str, title: str, description: str, rows: list[list[dict]]) -> di
     out[f"dashboards/{slug}.yaml"] = {
         "dashboard_title": title, "description": description, "css": "", "slug": slug.replace("_", "-"),
         "uuid": uid("dashboard", slug), "position": layout(title, rows), "published": True, "version": "1.0.0",
-        "metadata": {"color_scheme": "cryptopulse", "refresh_frequency": 0, "cross_filters_enabled": True,
-                     "native_filter_configuration": [], "timed_refresh_immune_slices": [], "expanded_slices": {}}}
+        "metadata": {"color_scheme": "cryptopulse", "label_colors": COLORS, "refresh_frequency": 0,
+                     "cross_filters_enabled": True, "native_filter_configuration": [],
+                     "timed_refresh_immune_slices": [], "expanded_slices": {}}}
     return out
 
 
