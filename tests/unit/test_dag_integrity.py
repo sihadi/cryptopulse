@@ -76,3 +76,10 @@ def test_supervisor_reads_gateway_metrics(dags):
     assert fn(text) == 2.5
     with pytest.raises(RuntimeError):
         fn("")
+
+
+def test_deadline_only_dropped_under_dags_test():
+    from cryptopulse_end_to_end import deadline
+
+    assert deadline(["airflow", "dags", "test", "cryptopulse_end_to_end", "2026-12-20"]) is None
+    assert deadline(["airflow", "scheduler"]).interval == timedelta(hours=2)

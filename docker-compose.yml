@@ -33,6 +33,12 @@ x-spark-common: &spark-common
     MLFLOW_HTTP_REQUEST_MAX_RETRIES: "10"
     MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR: "2"
 
+# Paquets Python des jobs (Great Expectations, MLflow) lus depuis un volume Docker : le montage Windows est trop lent (Q-49)
+x-job-volumes: &job-volumes
+  - ./:/opt/cryptopulse
+  - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+  - job-deps:/opt/jobdeps:ro
+
 # Airflow 3.4.0 dans l'image Spark (paquets isolés dans le volume airflow-deps, `make airflow-deps`, Q-45) : les tâches lancent
 # directement les jobs Spark, sans socket Docker. AIRFLOW_HOME = data/airflow (ignoré par Git), partagé par les services.
 x-airflow-common: &airflow-common
@@ -43,6 +49,7 @@ x-airflow-common: &airflow-common
     - ./:/opt/cryptopulse
     - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
     - airflow-deps:/opt/airflowdeps:ro
+    - job-deps:/opt/jobdeps:ro
   environment:
     <<: *spark-env
     PYTHONPATH: /opt/airflowdeps:/opt/cryptopulse/airflow/dags
@@ -453,25 +460,27 @@ services:
   silver-stream:
     <<: *spark-common
     profiles: [streaming]
+    volumes: *job-volumes
     stop_grace_period: 90s  # arrêt propre, évite la récupération au démarrage (Q-36)
     depends_on:
       spark-master: { condition: service_healthy }
       hive-metastore: { condition: service_healthy }
-    # Great Expectations (driver seulement) vient de .pydeps tant que l'image n'est pas reconstruite (Q-35).
+    # Great Expectations (driver seulement) vient du volume job-deps tant que l'image n'est pas reconstruite (Q-35, Q-49).
     # SILVER_MARKET_EPOCH (.env) : repartir des derniers événements Bronze avec un nouveau checkpoint (Q-41).
-    command: ["sh", "-c", "SILVER_MARKET_EPOCH=${SILVER_MARKET_EPOCH:-} SILVER_MAX_FILES=${SILVER_MAX_FILES:-1000} SPARK_MASTER_URL=${SILVER_MASTER_URL:-spark://spark-master:7077} STREAM_DRIVER_MEMORY=${SILVER_DRIVER_MEMORY:-1g} PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps exec python /opt/cryptopulse/spark/jobs/silver_stream.py"]
+    command: ["sh", "-c", "SILVER_MARKET_EPOCH=${SILVER_MARKET_EPOCH:-} SILVER_MAX_FILES=${SILVER_MAX_FILES:-1000} SPARK_MASTER_URL=${SILVER_MASTER_URL:-spark://spark-master:7077} STREAM_DRIVER_MEMORY=${SILVER_DRIVER_MEMORY:-1g} PYTHONPATH=$$PYTHONPATH:/opt/jobdeps exec python /opt/cryptopulse/spark/jobs/silver_stream.py"]
     restart: unless-stopped
     mem_limit: ${SILVER_MEM_LIMIT:-1536m}
 
   # P5 : speed Silver → Gold (gold_stream) + scoring du champion MLflow chaque minute, dans UNE application Spark
-  # locale (le worker n'a que 2 cœurs, pris par bronze et silver) ; MLflow vient de .pydeps (Q-35, Q-39).
+  # locale (le worker n'a que 2 cœurs, pris par bronze et silver) ; MLflow vient du volume job-deps (Q-39, Q-49).
   scoring-stream:
     <<: *spark-common
     profiles: [streaming]
+    volumes: *job-volumes
     stop_grace_period: 90s
     depends_on:
       hive-metastore: { condition: service_healthy }
-    command: ["sh", "-c", "PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps SPARK_MASTER_URL=local[2] SCORING_MAX_LAG_MINUTES=${SCORING_MAX_LAG_MINUTES:-10} exec python /opt/cryptopulse/spark/jobs/scoring_stream.py"]
+    command: ["sh", "-c", "PYTHONPATH=$$PYTHONPATH:/opt/jobdeps SPARK_MASTER_URL=local[2] SCORING_MAX_LAG_MINUTES=${SCORING_MAX_LAG_MINUTES:-10} exec python /opt/cryptopulse/spark/jobs/scoring_stream.py"]
     restart: unless-stopped
     mem_limit: 4000m  # JVM 1 Go + Python (MLflow) + 2 workers pandas des features sur 8 jours : 2,5 Go → OOM
 
@@ -563,7 +572,7 @@ services:
       airflow-init: { condition: service_completed_successfully }
     command: ["python", "-m", "airflow", "api-server", "--port", "8080"]
     ports:
-      - "${AIRFLOW_HOST_PORT:-8085}:8080"
+      - "${AIRFLOW_HOST_PORT:-8086}:8080"
     mem_limit: 1536m
     healthcheck:
       test: ["CMD", "python", "-S", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/api/v2/monitor/health', timeout=8)"]
@@ -596,11 +605,13 @@ services:
   dev:
     <<: *spark-common
     profiles: [tools]
+    volumes: *job-volumes
     command: ["sleep", "infinity"]
     mem_limit: ${DEV_MEM_LIMIT:-5g}
 
 volumes:
   airflow-deps:
+  job-deps:
   kafka-data:
   pg-data:
   seaweed-data:

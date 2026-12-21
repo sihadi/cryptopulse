@@ -11,13 +11,14 @@ gouvernance OpenMetadata et RGPD.
 Le cahier des charges exécutable est [CAHIER_DES_CHARGES.md](CAHIER_DES_CHARGES.md). L'avancement est suivi dans
 [TRACEABILITY.md](TRACEABILITY.md) et les validations de phase dans [VALIDATIONS.md](VALIDATIONS.md).
 
-## Démarrage (3 commandes)
+## Démarrage
 
 Prérequis : WSL2 (Ubuntu) ou Linux, Docker Desktop / Docker Engine avec **au moins 12 Go de RAM** alloués,
 `make`, `python3`.
 
 ```bash
 make env      # crée .env depuis .env.example — remplacez ensuite toutes les valeurs change-me
+make job-deps airflow-deps   # une seule fois : paquets Python des jobs et d'Airflow, dans des volumes Docker
 make up       # construit les images et démarre core + ml + orchestration + bi, attend qu'ils soient sains
 make status   # tous les services doivent être OK
 ```
@@ -40,6 +41,7 @@ Autres commandes : `make versions` (versions réellement exécutées), `make tes
 | NiFi | https://localhost:8443/nifi (identifiants `.env`) | core |
 | SeaweedFS (master) | http://localhost:9333 | core |
 | Trino | http://localhost:8085 | bi |
+| Airflow | http://localhost:8086 (comptes `admin` et `viewer`, mots de passe générés dans `data/airflow/simple_auth_manager_passwords.json.generated`) | orchestration |
 
 Kafka, PostgreSQL, le Schema Registry, Kafka Connect et le Hive Metastore ne sont joignables que sur le
 réseau Docker interne.
@@ -50,10 +52,21 @@ réseau Docker interne.
 |---|---|---|
 | `core` | kafka, schema-registry, connect, nifi, postgres, seaweedfs, s3-init, hive-metastore, spark-master, spark-worker (+ ws-gateway, order-simulator en P1) | ~8 Go |
 | `ml` | mlflow (P5) | ~0,5 Go |
-| `orchestration` | airflow-* (P6) | ~2 Go |
+| `orchestration` | airflow-init, airflow-apiserver, airflow-scheduler, airflow-dag-processor | ~2 Go au repos, jusqu'à 6 Go pendant un job Spark |
 | `bi` | trino (+ superset, grafana, prometheus, pushgateway, kafka-exporter en P7) | ~3 Go |
 | `gov` | openmetadata-* (P8) | ~4 Go |
 | `tools` | dev (tests et CI locale) | — |
+
+## Orchestration (Airflow)
+
+| DAG | Déclenchement | Rôle |
+|---|---|---|
+| `cryptopulse_end_to_end` | 02:15 UTC chaque jour | sources → Bronze → Silver → Gold réconcilié → cube → ML (le dimanche) → contrôles |
+| `streaming_supervisor` | toutes les 10 min | surveille les jobs streaming et `ws-gateway`, demande une relance si besoin |
+| `backfill_history` | manuel (`months`, `symbols`) | recharge l'historique |
+
+Tester la chaîne complète sur un jour : `make dag-test DAY=2026-12-20`. Les DAG sont en pause à leur création : activez-les
+dans l'interface. Le journal des jobs est dans `ops.pipeline_runs`, le lignage OpenLineage dans `data/airflow/openlineage-*.jsonl`.
 
 ## Stack et versions épinglées
 
@@ -76,7 +89,7 @@ stable **compatible avec les autres**, pas la plus récente à tout prix.
 | SQL de restitution | Trino | **484** | `trinodb/trino:484` |
 | Qualité | Great Expectations | **1.25.0** | `great-expectations==1.25.0` |
 | ML | Spark MLlib + MLflow | **3.18.0** | `mlflow==3.18.0` |
-| Orchestration | Apache Airflow | **3.4.0** | `apache/airflow:3.4.0` |
+| Orchestration | Apache Airflow | **3.4.0** | paquet `apache-airflow==3.4.0` dans l'image Spark (Q-45) |
 | BI | Apache Superset | **6.1.0** | `apache/superset:6.1.0` |
 | Monitoring | Grafana / Prometheus | **13.3.2** / **3.15.1** | `grafana/grafana:13.3.2`, `prom/prometheus:v3.15.1` |
 | Catalogue / lignage | OpenMetadata | **2.1.x** | `openmetadata-ingestion==2.1.0.1` |

@@ -15,7 +15,7 @@ from airflow.providers.standard.operators.bash import BashOperator
 
 REPO = os.environ.get("CRYPTOPULSE_HOME", "/opt/cryptopulse")
 JOB_ENV = {
-    "PYTHONPATH": f"/opt/spark/python:{REPO}:{REPO}/.pydeps",
+    "PYTHONPATH": f"/opt/spark/python:{REPO}:/opt/jobdeps",
     "SPARK_MASTER_URL": os.environ.get("AIRFLOW_SPARK_MASTER_URL", "local[2]"),
     "PIPELINE_RUN_ID": "airflow-{{ dag.dag_id }}-{{ run_id }}",
     "OPENLINEAGE_FILE": f"{REPO}/data/airflow/openlineage-spark.jsonl",

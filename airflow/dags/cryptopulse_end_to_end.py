@@ -7,6 +7,7 @@ traite le 20 décembre, comme l'exécution planifiée du 21 à 02:15.
 
 from __future__ import annotations
 
+import sys
 from datetime import date, datetime, timedelta
 
 from airflow.providers.standard.operators.empty import EmptyOperator
@@ -15,6 +16,17 @@ from airflow.sdk import DAG, CronDataIntervalTimetable, DeadlineAlert, DeadlineR
 from cryptopulse_common import DEFAULT_ARGS, job, on_deadline
 
 AFTER_BRANCH = "none_failed_min_one_success"
+
+
+def deadline(argv: list[str]) -> DeadlineAlert | None:
+    """Alerte à 2 h, sauf sous `airflow dags test` : Airflow 3.4.0 y plante à la fin d'un run réussi (Q-48)."""
+    if argv[1:3] == ["dags", "test"]:
+        return None
+    return DeadlineAlert(
+        reference=DeadlineReference.DAGRUN_QUEUED_AT,
+        interval=timedelta(hours=2),
+        callback=SyncCallback(on_deadline, kwargs={"text": "cryptopulse_end_to_end dépasse 2 h"}),
+    )
 
 
 def choose_training(ds: str, dag_run=None, **_) -> str:
@@ -40,11 +52,7 @@ with DAG(
     max_active_runs=1,
     max_active_tasks=1,  # une seule session Spark à la fois (portable 16 Go)
     default_args=DEFAULT_ARGS,
-    deadline=DeadlineAlert(
-        reference=DeadlineReference.DAGRUN_QUEUED_AT,
-        interval=timedelta(hours=2),
-        callback=SyncCallback(on_deadline, kwargs={"text": "cryptopulse_end_to_end dépasse 2 h"}),
-    ),
+    deadline=deadline(sys.argv),
     tags=["cryptopulse", "batch"],
     doc_md=__doc__,
 ) as dag:

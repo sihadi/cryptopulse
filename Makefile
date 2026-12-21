@@ -4,8 +4,8 @@
 
 SHELL := /bin/bash
 DC := docker compose --env-file .env
-# Conteneur dev avec les dépendances driver de .pydeps (Great Expectations, Q-35)
-DEV_PYTHONPATH := /opt/spark/python:/opt/cryptopulse:/opt/cryptopulse/.pydeps
+# Conteneur dev avec les paquets du volume job-deps (Great Expectations, MLflow : `make job-deps`, Q-49)
+DEV_PYTHONPATH := /opt/spark/python:/opt/cryptopulse:/opt/jobdeps
 CORE_PROFILES := --profile core --profile ml --profile orchestration --profile bi
 ALL_PROFILES := $(CORE_PROFILES) --profile gov
 PY := python3
@@ -15,7 +15,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: test-dags airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+.PHONY: test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -73,7 +73,7 @@ test: .env ## ruff + tests unitaires (Spark local) dans le conteneur dev
 	@$(MAKE) --no-print-directory test-dags
 
 test-dags: .env ## P6 : intégrité des DAG avec les paquets d'Airflow (volume airflow-deps)
-	$(DC) --profile orchestration run --rm --no-deps -e AIRFLOW_HOME=/tmp/airflow airflow-init \
+	$(DC) --profile core --profile orchestration run --rm --no-deps -e AIRFLOW_HOME=/tmp/airflow airflow-init \
 		python -m pytest tests/unit/test_dag_integrity.py -v
 
 itest: .env ## Tests d'intégration contre le compose démarré (filtre : -k smoke ou K=smoke)
@@ -115,15 +115,20 @@ mlflow-deps: ## P5 : paquets du serveur MLflow pour Linux dans .mlflowdeps/ (san
 		--platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
 		--only-binary=:all: -r /req/requirements.txt && rm -rf /work/.mlflowdeps && cp -r /tmp/deps /work/.mlflowdeps"
 
+job-deps: .env ## Installe les paquets Python des jobs Spark dans le volume Docker job-deps (Q-49)
+	$(DC) --profile tools run --rm --no-deps --user 0 -v cryptopulse_job-deps:/deps -e PYTHONPATH= \
+		-e UV_CACHE_DIR=/tmp/uv dev uv pip install --target /deps --python /opt/venv/bin/python --no-deps \
+		--only-binary :all: --link-mode copy --compile-bytecode -r /opt/cryptopulse/docker/jobs/requirements.txt
+
 airflow-deps: ## P6 : installe Airflow 3.4.0 dans le volume Docker airflow-deps (sans construire d'image, Q-45)
-	$(DC) --profile orchestration run --rm --no-deps --user 0 -v cryptopulse_airflow-deps:/deps -e PYTHONPATH= \
+	$(DC) --profile core --profile orchestration run --rm --no-deps --user 0 -v cryptopulse_airflow-deps:/deps -e PYTHONPATH= \
 		-e UV_CACHE_DIR=/tmp/uv airflow-init uv pip install --target /deps --python /opt/venv/bin/python \
 		--only-binary :all: --link-mode copy --compile-bytecode \
 		-c https://raw.githubusercontent.com/apache/airflow/constraints-3.4.0/constraints-3.12.txt \
 		-r /opt/cryptopulse/docker/airflow/requirements.txt
 
 dag-test: .env ## P6 : exécute cryptopulse_end_to_end pour le jour DAY (AAAA-MM-JJ, hier par défaut)
-	$(DC) --profile orchestration run --rm --no-deps airflow-scheduler python -m airflow dags test cryptopulse_end_to_end $(DAY)
+	$(DC) --profile core --profile orchestration run --rm --no-deps airflow-scheduler python -m airflow dags test cryptopulse_end_to_end $(DAY)
 
 features: .env ## P5 : construit gold.features_vol_shock depuis l'historique
 	$(DEV_JOB) python ml/features.py
