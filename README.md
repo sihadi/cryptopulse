@@ -41,6 +41,8 @@ Autres commandes : `make versions` (versions réellement exécutées), `make tes
 | NiFi | https://localhost:8443/nifi (identifiants `.env`) | core |
 | SeaweedFS (master) | http://localhost:9333 | core |
 | Trino | http://localhost:8085 | bi |
+| Grafana | http://localhost:3000 (compte `admin`, mot de passe `GRAFANA_ADMIN_PASSWORD` du `.env`) | bi |
+| Superset | http://localhost:8088 (compte `admin`, mot de passe `SUPERSET_ADMIN_PASSWORD` du `.env`) | bi |
 | Airflow | http://localhost:8086 (comptes `admin` et `viewer`, mots de passe générés dans `data/airflow/simple_auth_manager_passwords.json.generated`) | orchestration |
 
 Kafka, PostgreSQL, le Schema Registry, Kafka Connect et le Hive Metastore ne sont joignables que sur le
@@ -56,6 +58,15 @@ réseau Docker interne.
 | `bi` | trino (+ superset, grafana, prometheus, pushgateway, kafka-exporter en P7) | ~3 Go |
 | `gov` | openmetadata-* (P8) | ~4 Go |
 | `tools` | dev (tests et CI locale) | — |
+
+## Restitution (Trino, Superset, Grafana)
+
+- `make views` crée les vues Trino de `spark/sql/views/` (à relancer après les avoir modifiées).
+- **Superset** importe ses 4 tableaux de bord à chaque démarrage : Marchés crypto et or, Or numérique ?, Risque clients,
+  Qualité du modèle. Leurs définitions sont dans `scripts/build_superset_dashboards.py` (`make superset-zip`).
+- **Grafana** charge ses sources, 2 tableaux de bord et 7 alertes depuis `grafana/provisioning/`. Les prix viennent de
+  `serving-sink` (Kafka → PostgreSQL, toutes les 5 s, Q-51) ; les prédictions, de `scoring-stream`.
+- **Prometheus** collecte ws-gateway, serving-sink, Kafka Exporter et le Pushgateway (jobs Spark, alertes d'Airflow).
 
 ## Orchestration (Airflow)
 

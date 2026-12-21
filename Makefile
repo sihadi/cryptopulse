@@ -15,7 +15,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+.PHONY: views superset-zip test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -27,7 +27,7 @@ env: ## Crée .env depuis .env.example (à compléter ensuite)
 	@echo "ERREUR : .env absent. Lancez 'make env' puis renseignez les secrets." >&2; exit 1
 
 build: .env ## Construit les images locales (Spark, Hive Metastore)
-	$(DC) --profile core build
+	$(DC) --profile core --profile bi build
 
 # Démarrage échelonné (disque Docker lent, cf. OPEN_QUESTIONS Q-12, Q-36) : seule la chaîne
 # critique (stockage -> Kafka -> Spark -> métastore) est attendue vague par vague ; Schema Registry,
@@ -38,7 +38,7 @@ WAVE_2 := kafka
 WAVE_3 := spark-master spark-worker
 WAVE_4 := hive-metastore
 
-LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0 cryptopulse/ws-gateway:0.1.0 cryptopulse/order-simulator:0.1.0
+LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0 cryptopulse/ws-gateway:0.1.0 cryptopulse/order-simulator:0.1.0 cryptopulse/serving-sink:0.1.0 cryptopulse/superset:6.1.0
 
 up: .env ## Démarre core + ml + orchestration + bi : attend la chaîne critique, lance le reste en fond
 	@docker image inspect $(LOCAL_IMAGES) >/dev/null 2>&1 || $(MAKE) build
@@ -129,6 +129,12 @@ airflow-deps: ## P6 : installe Airflow 3.4.0 dans le volume Docker airflow-deps 
 
 dag-test: .env ## P6 : exécute cryptopulse_end_to_end pour le jour DAY (AAAA-MM-JJ, hier par défaut)
 	$(DC) --profile core --profile orchestration run --rm --no-deps airflow-scheduler python -m airflow dags test cryptopulse_end_to_end $(DAY)
+
+views: .env ## P7 : crée les vues Trino de spark/sql/views
+	$(DC) --profile tools run --rm --no-deps dev python scripts/create_views.py
+
+superset-zip: ## P7 : régénère superset/dashboards/*.zip depuis leurs définitions
+	$(PY) scripts/build_superset_dashboards.py
 
 features: .env ## P5 : construit gold.features_vol_shock depuis l'historique
 	$(DEV_JOB) python ml/features.py
