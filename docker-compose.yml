@@ -313,7 +313,8 @@ services:
     restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
     stop_grace_period: 120s  # arrêt propre, évite la récupération au démarrage (Q-36)
     command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10",
-              "-c", "checkpoint_timeout=2min", "-c", "max_wal_size=256MB"]  # récupération courte après arrêt brutal (Q-36)
+              "-c", "checkpoint_timeout=2min", "-c", "max_wal_size=256MB",  # récupération courte après arrêt brutal (Q-36)
+              "-c", "recovery_init_sync_method=syncfs"]  # une synchro globale au lieu d'une par fichier (Q-54)
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
