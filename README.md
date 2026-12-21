@@ -42,6 +42,7 @@ Autres commandes : `make versions` (versions réellement exécutées), `make tes
 | SeaweedFS (master) | http://localhost:9333 | core |
 | Trino | http://localhost:8085 | bi |
 | Grafana | http://localhost:3000 (compte `admin`, mot de passe `GRAFANA_ADMIN_PASSWORD` du `.env`) | bi |
+| Application CryptoPulse | http://localhost:8090 | bi |
 | Superset | http://localhost:8088 (compte `admin`, mot de passe `SUPERSET_ADMIN_PASSWORD` du `.env`) | bi |
 | Airflow | http://localhost:8086 (comptes `admin` et `viewer`, mots de passe générés dans `data/airflow/simple_auth_manager_passwords.json.generated`) | orchestration |
 
@@ -61,6 +62,9 @@ réseau Docker interne.
 
 ## Restitution (Trino, Superset, Grafana)
 
+- **Application web** : http://localhost:8090 (`webapp/`). Prix en direct, risque de choc, or et bitcoin, clients exposés,
+  et une page « Outils » qui mène à Superset, Grafana, Airflow, MLflow, etc. Elle lit `serving.*` avec un compte en lecture
+  seule et garde sur disque une copie des vues Trino, relue toutes les heures : ses pages n'attendent jamais Trino.
 - `make views` crée les vues Trino de `spark/sql/views/` (à relancer après les avoir modifiées).
 - **Superset** importe ses 4 tableaux de bord à chaque démarrage : Marchés crypto et or, Or numérique ?, Risque clients,
   Qualité du modèle. Leurs définitions sont dans `scripts/build_superset_dashboards.py` (`make superset-zip`).

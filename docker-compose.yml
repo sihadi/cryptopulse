@@ -569,6 +569,27 @@ services:
     restart: unless-stopped
     mem_limit: 256m
 
+  webapp:  # application web CryptoPulse : pages du projet et accès aux outils
+    image: cryptopulse/webapp:0.1.0
+    build:
+      context: .
+      dockerfile: webapp/Dockerfile
+    profiles: [bi]
+    environment:
+      PGHOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}  # compte en lecture seule sur serving.*
+      SUPERSET_HOST_PORT: ${SUPERSET_HOST_PORT:-8088}
+      GRAFANA_HOST_PORT: ${GRAFANA_HOST_PORT:-3000}
+      MLFLOW_HOST_PORT: ${MLFLOW_HOST_PORT:-5000}
+      AIRFLOW_HOST_PORT: ${AIRFLOW_HOST_PORT:-8086}
+    ports:
+      - "${WEBAPP_HOST_PORT:-8090}:8000"
+    volumes:
+      - webapp-data:/data  # dernière copie des vues Trino
+    restart: unless-stopped
+    mem_limit: 256m
+
   prometheus:
     image: prom/prometheus:v3.15.1
     profiles: [bi]
@@ -731,6 +752,7 @@ services:
 volumes:
   airflow-deps:
   job-deps:
+  webapp-data:
   prometheus-data:
   kafka-data:
   pg-data:
