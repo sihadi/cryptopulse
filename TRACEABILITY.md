@@ -13,9 +13,9 @@ Tenue à jour à chaque commit (CAHIER_DES_CHARGES.md, règle 2). Statuts : `TOD
 | EX-07 | Gold métier (cube, features, indicateurs) | `cryptopulse/transforms/gold_market.py`, `gold_cross_asset.py`, `gold_risk.py`, `spark/jobs/gold_batch.py`, `gold_stream.py`, `batch_day.py` | `tests/unit/test_gold_transforms.py` | OK | `git log --grep EX-07` |
 | EX-08 | Lambda + réconciliation dans Gold | `spark/jobs/gold_reconcile.py`, `silver_batch.py`, `cryptopulse/delta_io.py` | `tests/unit/test_speed_batch_same_logic.py` | OK | `git log --grep EX-08` |
 | EX-09 | Cube Spark SQL | `spark/sql/cube_market_daily.sql`, `spark/jobs/cube.py` | `tests/unit/test_cube_grouping_ids.py` | OK | `git log --grep EX-09` |
-| EX-10 | Modèle MLlib + feature engineering | `ml/features.py`, `ml/train.py`, `ml/evaluate.py`, `ml/anomalies.py`, `spark/jobs/scoring_stream.py` | `tests/unit/test_no_label_leakage.py`, `tests/unit/test_train_smoke.py`, `tests/unit/test_ml_evaluate_promote.py` | EN COURS | `git log --grep EX-10` |
+| EX-10 | Modèle MLlib + feature engineering | `ml/features.py`, `ml/train.py`, `ml/evaluate.py`, `ml/anomalies.py`, `spark/jobs/scoring_stream.py` | `tests/unit/test_no_label_leakage.py`, `tests/unit/test_train_smoke.py`, `tests/unit/test_ml_evaluate_promote.py`, `tests/unit/test_scoring_unscored_minutes.py` | EN COURS | `git log --grep EX-10` |
 | EX-11 | DAG Airflow de toute la chaîne | `airflow/dags/` | `test_dag_integrity.py` | TODO | |
-| EX-12 | Suivi MLflow | `ml/train.py`, `ml/promote.py`, `docker/mlflow/`, `docker-compose.yml` (mlflow) | `tests/unit/test_ml_evaluate_promote.py`, `tests/integration/test_ml_pipeline.py::test_mlflow_run_logged` | EN COURS | `git log --grep EX-12` |
+| EX-12 | Suivi MLflow | `ml/train.py`, `ml/promote.py`, `docker/mlflow/`, `docker-compose.yml` (mlflow) | `tests/unit/test_ml_evaluate_promote.py`, `tests/integration/test_ml_pipeline.py::test_mlflow_run_logged` | OK | `git log --grep EX-12` |
 | EX-13 | Dashboard métier Superset | `superset/dashboards/` | `test_superset_import.py` | TODO | |
 | EX-14 | Monitoring temps réel Grafana | `grafana/`, `prometheus/` | `test_grafana_datasources.py` | TODO | |
 | EX-15 | Catalogue de métadonnées | `governance/openmetadata/` | `test_openmetadata_ingestion.py` | TODO | |
