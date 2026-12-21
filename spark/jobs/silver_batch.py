@@ -17,12 +17,22 @@ from datetime import date
 
 from pyspark.sql import functions as F
 
-from cryptopulse.config import get_spark
+from cryptopulse.audit import pipeline_run
+from cryptopulse.config import BATCH_CONF, get_spark
 from cryptopulse.delta_io import append_once, merge_insert_only
 from cryptopulse.quality import DQ_RESULTS_SCHEMA, validate
 from cryptopulse.transforms import silver as S
 
 QUARANTINE, DQ_RESULTS = "silver.quarantine", "ops.dq_results"
+MAX_QUARANTINE_RATE = 0.05  # CAHIER_DES_CHARGES.md 6 : au-delà, le DAG échoue
+
+
+def check_quarantine(rows: int, quarantined: int, limit: float = MAX_QUARANTINE_RATE) -> None:
+    """Échec si le lot est vide (archive absente de Bronze) ou si plus de `limit` des lignes sont en quarantaine."""
+    if rows == 0:
+        raise RuntimeError("aucune ligne d'archive pour ce jour")
+    if quarantined / rows > limit:
+        raise RuntimeError(f"quarantaine {quarantined}/{rows} = {quarantined / rows:.1%} > {limit:.0%}")
 
 
 def run(spark, day: date, run_id: str) -> dict[str, int]:
@@ -49,8 +59,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--day", required=True, type=date.fromisoformat)
     args = ap.parse_args(argv)
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"silver_batch-{uuid.uuid4().hex[:12]}"
-    spark = get_spark("cryptopulse-silver-batch")
-    run(spark, args.day, run_id)
+    spark = get_spark("cryptopulse-silver-batch", extra_conf=BATCH_CONF)
+    with pipeline_run(spark, "silver_batch", run_id, args.day) as details:
+        details.update(run(spark, args.day, run_id))
+        check_quarantine(details["rows"], details["quarantine"])
     spark.stop()
     return 0
 

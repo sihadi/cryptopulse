@@ -26,7 +26,7 @@ import gold_batch  # noqa: E402
 import gold_reconcile  # noqa: E402
 import silver_batch  # noqa: E402
 
-from cryptopulse.config import get_spark  # noqa: E402
+from cryptopulse.config import BATCH_CONF, get_spark  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -38,12 +38,7 @@ def main(argv: list[str] | None = None) -> int:
                     help="reprend à cette étape (les précédentes sont idempotentes mais longues), ex. silver_batch")
     args = ap.parse_args(argv)
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"batch_day-{uuid.uuid4().hex[:12]}"
-    # Un jour de trades BTC tient en plusieurs millions de lignes : 2 Go de driver en local[2] et 8 partitions de
-    # shuffle faisaient échouer le MERGE silver.trades (OutOfMemoryError, Q-38).
-    spark = get_spark("cryptopulse-batch-day", extra_conf={
-        "spark.driver.memory": os.environ.get("BATCH_DRIVER_MEMORY", "3500m"),
-        "spark.sql.shuffle.partitions": os.environ.get("BATCH_SHUFFLE_PARTITIONS", "48"),
-    })
+    spark = get_spark("cryptopulse-batch-day", extra_conf=BATCH_CONF)
     steps = [
         ("bronze_batch", lambda: bronze_batch.run(spark, ["binance_spot_trades"], run_id)),
         *([("speed_replay", lambda: gold_batch.speed_replay(spark, args.day, run_id))] if args.speed_replay else []),

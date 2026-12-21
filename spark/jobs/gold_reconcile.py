@@ -18,7 +18,8 @@ from datetime import date, timedelta
 
 from pyspark.sql import functions as F
 
-from cryptopulse.config import get_spark
+from cryptopulse.audit import pipeline_run
+from cryptopulse.config import BATCH_CONF, get_spark
 from cryptopulse.delta_io import upsert
 from cryptopulse.transforms.gold_market import OHLCV_KEYS, ohlcv_1m, reconciliation_report
 
@@ -67,8 +68,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--symbols", nargs="+", default=["BTCUSDT", "ETHUSDT", "PAXGUSDT"])
     args = ap.parse_args(argv)
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"gold_reconcile-{uuid.uuid4().hex[:12]}"
-    spark = get_spark("cryptopulse-gold-reconcile")
-    run(spark, args.day, run_id, args.symbols)
+    spark = get_spark("cryptopulse-gold-reconcile", extra_conf=BATCH_CONF)
+    with pipeline_run(spark, "gold_reconcile", run_id, args.day) as details:
+        details["result"] = run(spark, args.day, run_id, args.symbols)
     spark.stop()
     return 0
 

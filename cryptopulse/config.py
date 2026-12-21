@@ -59,10 +59,19 @@ def get_spark(app_name: str, master: str | None = None, extra_conf: dict[str, st
 
         builder = builder.config("spark.driver.host", socket.gethostbyname(socket.gethostname()))
         builder = builder.config("spark.driver.bindAddress", "0.0.0.0")
+    if os.environ.get("OPENLINEAGE_FILE"):  # événements de lignage conservés hors du conteneur (Airflow, P6)
+        builder = builder.config("spark.openlineage.transport.location", os.environ["OPENLINEAGE_FILE"])
     for key, value in (extra_conf or {}).items():
         builder = builder.config(key, value)
     return builder.enableHiveSupport().getOrCreate()
 
+
+# Jobs batch d'un jour d'archives : plusieurs millions de trades. 1 Go de driver et 8 partitions de shuffle faisaient
+# échouer le MERGE silver.trades (OutOfMemoryError, Q-38).
+BATCH_CONF = {
+    "spark.driver.memory": os.environ.get("BATCH_DRIVER_MEMORY", "3500m"),
+    "spark.sql.shuffle.partitions": os.environ.get("BATCH_SHUFFLE_PARTITIONS", "48"),
+}
 
 # Jobs ML lancés en local[2] dans le conteneur dev (Q-39) : un driver de 1 Go ne tient pas l'historique d'un mois.
 ML_CONF = {

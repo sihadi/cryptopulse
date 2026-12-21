@@ -25,7 +25,8 @@ from pyspark.sql import functions as F
 from pyspark.sql.types import LongType, StringType, StructField, StructType, TimestampType
 
 from cryptopulse.archives import DATASETS
-from cryptopulse.config import get_spark, layer_location, table_location
+from cryptopulse.audit import pipeline_run
+from cryptopulse.config import BATCH_CONF, get_spark, layer_location, table_location
 from cryptopulse.transforms.bronze import BATCH_LINES_SCHEMA, BATCH_TICKS_SCHEMA, PARTITION_COLUMNS, files_to_bronze
 
 ROOT = Path(os.environ.get("CRYPTOPULSE_HOME", "/opt/cryptopulse"))
@@ -160,11 +161,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--datasets", nargs="+", choices=sorted(DATASETS), default=sorted(DATASETS))
     args = ap.parse_args(argv)
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"bronze_batch-{uuid.uuid4().hex[:12]}"
-    spark = get_spark("cryptopulse-bronze-batch")
-    summary = run(spark, args.datasets, run_id)
+    spark = get_spark("cryptopulse-bronze-batch", extra_conf=BATCH_CONF)
+    with pipeline_run(spark, "bronze_batch", run_id) as details:
+        details.update(run(spark, args.datasets, run_id))
+        bad = details.get("checksum_mismatch", 0) + details.get("missing_file", 0)
+        if bad:
+            raise RuntimeError(f"{bad} fichiers absents ou modifiés depuis leur téléchargement")
     spark.stop()
-    bad = summary.get("checksum_mismatch", 0) + summary.get("missing_file", 0)
-    return 1 if bad else 0
+    return 0
 
 
 def run(spark, datasets: list[str], run_id: str) -> dict[str, int]:

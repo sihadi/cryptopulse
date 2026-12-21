@@ -6,9 +6,12 @@
 
 from __future__ import annotations
 
+import os
+import uuid
 from pathlib import Path
 
-from cryptopulse.config import get_spark, table_location
+from cryptopulse.audit import pipeline_run
+from cryptopulse.config import BATCH_CONF, get_spark, table_location
 
 SQL = Path(__file__).resolve().parents[1] / "sql" / "cube_market_daily.sql"
 CUBE = "gold.cube_market_daily"
@@ -24,8 +27,10 @@ def run(spark) -> int:
 
 
 def main() -> int:
-    spark = get_spark("cryptopulse-cube")
-    run(spark)
+    run_id = os.environ.get("PIPELINE_RUN_ID") or f"cube-{uuid.uuid4().hex[:12]}"
+    spark = get_spark("cryptopulse-cube", extra_conf=BATCH_CONF)
+    with pipeline_run(spark, "cube", run_id) as details:
+        details["rows"] = run(spark)
     spark.stop()
     return 0
 

@@ -18,7 +18,8 @@ from datetime import date, timedelta
 
 from pyspark.sql import functions as F
 
-from cryptopulse.config import get_spark, table_location
+from cryptopulse.audit import pipeline_run
+from cryptopulse.config import BATCH_CONF, get_spark, table_location
 from cryptopulse.delta_io import upsert
 from cryptopulse.quality import validate
 from cryptopulse.transforms import silver as S
@@ -106,10 +107,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--speed-replay", action="store_true", help="rejoue le speed layer du jour avant tout")
     args = ap.parse_args(argv)
     run_id = os.environ.get("PIPELINE_RUN_ID") or f"gold_batch-{uuid.uuid4().hex[:12]}"
-    spark = get_spark("cryptopulse-gold-batch")
-    if args.speed_replay:
-        speed_replay(spark, args.day, run_id)
-    run(spark, args.day, run_id)
+    spark = get_spark("cryptopulse-gold-batch", extra_conf=BATCH_CONF)
+    with pipeline_run(spark, "gold_batch", run_id, args.day) as details:
+        if args.speed_replay:
+            speed_replay(spark, args.day, run_id)
+        details["result"] = run(spark, args.day, run_id)
     spark.stop()
     return 0
 
