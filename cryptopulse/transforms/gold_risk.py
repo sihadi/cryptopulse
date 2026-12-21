@@ -13,17 +13,30 @@ TOP_N = 20
 
 
 def daily_returns(ohlcv: DataFrame, history_days: int = HISTORY_DAYS) -> DataFrame:
-    """Rendements journaliers simples par symbole (clôture du dernier trade du jour, toutes plateformes Binance
-    d'abord) sur les `history_days` derniers jours disponibles."""
+    """Rendements journaliers simples par symbole (dernière clôture Binance du jour) sur les `history_days` derniers
+    jours disponibles. Seuls deux jours consécutifs donnent un rendement : un trou dans l'historique (plusieurs
+    semaines entre les archives et le flux) compterait sinon comme une variation d'un seul jour (Q-52)."""
     closes = (
         ohlcv.where(F.col("exchange") == "binance")
         .withColumn("day", F.to_date("minute"))
         .groupBy("symbol", "day").agg(F.max_by("close", "minute").alias("close"))
     )
     w = Window.partitionBy("symbol").orderBy("day")
-    rets = closes.withColumn("ret", F.col("close") / F.lag("close").over(w) - 1).where(F.col("ret").isNotNull())
+    rets = (closes.withColumn("ret", F.when(F.lag("day").over(w) == F.date_sub("day", 1),
+                                            F.col("close") / F.lag("close").over(w) - 1))
+            .where(F.col("ret").isNotNull()))
     recent = Window.partitionBy("symbol").orderBy(F.col("day").desc())
     return rets.withColumn("_n", F.row_number().over(recent)).where(F.col("_n") <= history_days).drop("_n")
+
+
+def risk_history(gold_ohlcv: DataFrame, klines_ohlcv: DataFrame | None) -> DataFrame:
+    """Bougies pour la VaR : archives klines (12 mois), complétées par Gold pour les minutes absentes des archives."""
+    keys = ["symbol", "exchange", "minute"]
+    gold = gold_ohlcv.select(*keys, "close")
+    if klines_ohlcv is None:
+        return gold
+    klines = klines_ohlcv.select(*keys, "close")
+    return klines.unionByName(gold.join(klines.select(*keys), keys, "left_anti"))
 
 
 def client_risk(positions: DataFrame, last_prices: DataFrame, returns: DataFrame, day, pipeline_run_id: str

@@ -124,6 +124,8 @@ def build_features(ohlcv: DataFrame) -> DataFrame:
     )
 
 
+# Les archives couvrent 12 mois pour la VaR (Q-52) ; entraîner sur 12 mois demanderait des heures sur cette machine.
+HISTORY_DAYS = int(os.environ.get("ML_HISTORY_DAYS", "60"))
 TRAIN_SYMBOLS = ["BTCUSDT", "ETHUSDT", "PAXGUSDT", "XAUUSDT"]
 
 
@@ -132,7 +134,8 @@ def history_ohlcv(spark, run_id: str) -> DataFrame:
     from cryptopulse.transforms.gold_market import OHLCV_COLUMNS, OHLCV_KEYS, ohlcv_from_klines
 
     klines = ohlcv_from_klines(
-        spark.table("bronze.batch_binance_klines").where(F.col("symbol").isin(*TRAIN_SYMBOLS)), run_id)
+        spark.table("bronze.batch_binance_klines").where(F.col("symbol").isin(*TRAIN_SYMBOLS)), run_id).where(
+        F.col("minute") >= F.date_sub(F.current_date(), HISTORY_DAYS))
     if spark.catalog.tableExists("gold.ohlcv_1m"):
         gold = spark.table("gold.ohlcv_1m").where(
             F.col("symbol").isin(*TRAIN_SYMBOLS) & (F.col("exchange") == "binance")).select(*OHLCV_COLUMNS)

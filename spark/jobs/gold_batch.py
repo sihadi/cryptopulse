@@ -24,10 +24,11 @@ from cryptopulse.delta_io import upsert
 from cryptopulse.quality import validate
 from cryptopulse.transforms import silver as S
 from cryptopulse.transforms.gold_cross_asset import cross_asset_1m, liquidations_1m
-from cryptopulse.transforms.gold_market import OHLCV_KEYS, indicators_1m, ohlcv_1m
-from cryptopulse.transforms.gold_risk import client_risk, daily_returns, last_prices
+from cryptopulse.transforms.gold_market import OHLCV_KEYS, indicators_1m, ohlcv_1m, ohlcv_from_klines
+from cryptopulse.transforms.gold_risk import client_risk, daily_returns, last_prices, risk_history
 
 OHLCV = "gold.ohlcv_1m"
+KLINES = "bronze.batch_binance_klines"  # 250 jours de rendements pour la VaR (Q-52)
 
 
 def _in_day(col: str, day: date):
@@ -84,10 +85,12 @@ def run(spark, day: date, run_id: str) -> dict[str, int]:
             out["liquidations"] = spark.table("gold.liquidations_1m").where(_in_day("minute", day)).count()
 
         if spark.catalog.tableExists("silver.positions"):
-            history = spark.table(OHLCV).where(F.col("minute") < F.lit(f"{day + timedelta(days=1)} 00:00:00")
-                                               .cast("timestamp"))
-            risk = client_risk(spark.table("silver.positions"), last_prices(history), daily_returns(history), day,
-                               run_id)
+            end = F.lit(f"{day + timedelta(days=1)} 00:00:00").cast("timestamp")
+            gold = spark.table(OHLCV).where(F.col("minute") < end)
+            klines = (ohlcv_from_klines(spark.table(KLINES), run_id).where(F.col("minute") < end)
+                      if spark.catalog.tableExists(KLINES) else None)
+            risk = client_risk(spark.table("silver.positions"), last_prices(gold),
+                               daily_returns(risk_history(gold, klines)), day, run_id)
             if spark.catalog.tableExists("gold.client_risk"):  # top 20 du jour remplacé en bloc
                 (risk.write.format("delta").mode("overwrite").option("replaceWhere", f"day = DATE'{day}'")
                  .saveAsTable("gold.client_risk"))

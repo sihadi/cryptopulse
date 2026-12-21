@@ -11,7 +11,7 @@ from pyspark.sql import functions as F
 
 from cryptopulse.transforms.gold_cross_asset import cross_pdf, liquidations_1m
 from cryptopulse.transforms.gold_market import indicators_pdf, market_session, ohlcv_1m, reconciliation_report
-from cryptopulse.transforms.gold_risk import client_risk
+from cryptopulse.transforms.gold_risk import client_risk, daily_returns, risk_history
 
 M0 = datetime(2026, 12, 18, 10, 0)
 TRADE_SCHEMA = "symbol string, exchange string, asset_class string, trade_id string, price double, qty double, " \
@@ -87,6 +87,16 @@ def test_client_risk_var_is_loss_quantile(spark_local):
     assert risk["a" * 64].var_95_1d == pytest.approx(10000.0) and risk["a" * 64].rank == 1
     assert risk["b" * 64].var_95_1d == pytest.approx(1000.0) and risk["b" * 64].exposure_usd == pytest.approx(14000)
     assert risk["b" * 64].exposure_by_asset == {"BTCUSDT": 10000.0, "PAXGUSDT": 4000.0}
+
+
+def test_daily_returns_skip_gaps_and_use_archives(spark_local):
+    schema = "symbol string, exchange string, minute timestamp, close double"
+    def bar(day, close, exchange="binance"):
+        return ("BTCUSDT", exchange, datetime(2026, 11, day, 23, 59), close)
+    klines = spark_local.createDataFrame([bar(1, 100.0), bar(2, 110.0), bar(3, 99.0)], schema)
+    gold = spark_local.createDataFrame([bar(3, 500.0), bar(20, 200.0), bar(21, 210.0), bar(21, 1.0, "kraken")], schema)
+    rets = {r.day.day: r.ret for r in daily_returns(risk_history(gold, klines)).collect()}
+    assert rets == {2: pytest.approx(0.10), 3: pytest.approx(-0.10), 21: pytest.approx(0.05)}  # rien pour le 20
 
 
 def test_reconciliation_report_counts(spark_local):
