@@ -2,8 +2,10 @@
 
 Charge `models:/vol_shock_classifier@champion` au démarrage. Toutes les 60 s (source `rate`, `foreachBatch`) :
 relit 8 jours de `gold.ohlcv_1m` pour les symboles du modèle, construit les features avec le même code que
-l'entraînement (`ml.features.build_features`), garde la dernière minute close de chaque série, prédit, et écrit
-`gold.predictions_vol_shock` (une ligne par symbole × minute, avec la version du modèle et le run MLflow).
+l'entraînement (`ml.features.build_features`), garde les minutes closes pas encore prédites de chaque série
+(au plus SCORING_MAX_LAG_MINUTES minutes de retard, 10 par défaut), prédit, et écrit `gold.predictions_vol_shock`
+(une ligne par symbole × minute, avec la version du modèle et le run MLflow). Sur une machine lente où Gold a du
+retard, chaque minute Gold reçoit donc quand même sa prédiction, avec une latence (Q-42).
 `alert_level` : vert < 0,4 ≤ orange < 0,7 ≤ rouge. Par défaut la même session lance aussi `gold_stream` (Silver →
 Gold) : une seule application Spark au lieu de deux sur cette machine (Q-39). `serving.live_predictions` arrive en P7.
 """
@@ -29,6 +31,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 QUERY = "scoring_stream"
 LOOKBACK_DAYS = int(os.environ.get("SCORING_LOOKBACK_DAYS", "8"))
+MAX_LAG_MINUTES = int(os.environ.get("SCORING_MAX_LAG_MINUTES", "10"))
+PRED_TABLE = "gold.predictions_vol_shock"
 KEYS = ["symbol", "exchange", "minute"]
 PRED_COLUMNS = ["symbol", "exchange", "minute", "proba", "alert_level", "model_version", "mlflow_run_id",
                 "_gold_ts", "_pipeline_run_id"]
@@ -44,6 +48,18 @@ def last_closed(features: DataFrame, now: datetime) -> DataFrame:
     w = Window.partitionBy("symbol", "exchange").orderBy(F.col("minute").desc())
     return (features.where(F.col("minute") < F.lit(current)).withColumn("_r", F.row_number().over(w))
             .where("_r = 1").drop("_r"))
+
+
+def unscored_closed(features: DataFrame, scored: DataFrame | None, now: datetime, max_lag_minutes: int) -> DataFrame:
+    """Minutes closes de moins de `max_lag_minutes` minutes, postérieures à la dernière minute déjà prédite."""
+    current = now.replace(second=0, microsecond=0)
+    rows = features.where((F.col("minute") < F.lit(current))
+                          & (F.col("minute") >= F.lit(current - timedelta(minutes=max_lag_minutes))))
+    if scored is None:
+        return rows
+    last = scored.groupBy("symbol", "exchange").agg(F.max("minute").alias("_last"))
+    return (rows.join(last, ["symbol", "exchange"], "left")
+            .where(F.col("_last").isNull() | (F.col("minute") > F.col("_last"))).drop("_last"))
 
 
 def predict(model, rows: DataFrame, version: str, mlflow_run_id: str, run_id: str) -> DataFrame:
@@ -62,13 +78,15 @@ def scorer(model, version: str, mlflow_run_id: str, run_id: str):
         ohlcv = spark.table("gold.ohlcv_1m").where(
             F.col("symbol").isin(*TRAIN_SYMBOLS) & (F.col("exchange") == "binance")
             & (F.col("minute") >= F.lit(now - timedelta(days=LOOKBACK_DAYS))))
-        rows = last_closed(build_features(ohlcv), now).where(F.col("minute") >= F.lit(now - timedelta(minutes=10)))
+        scored = spark.table(PRED_TABLE) if spark.catalog.tableExists(PRED_TABLE) else None
+        rows = unscored_closed(build_features(ohlcv), scored, now, MAX_LAG_MINUTES)
         preds = predict(model, rows, version, mlflow_run_id, run_id).cache()
         n = preds.count()
         if n:
-            ensure_table(spark, "gold.predictions_vol_shock", preds)
-            upsert(spark, "gold.predictions_vol_shock", preds, KEYS)
-        summary = ", ".join(f"{r.symbol}={r.proba:.2f}/{r.alert_level}" for r in preds.collect())
+            ensure_table(spark, PRED_TABLE, preds)
+            upsert(spark, PRED_TABLE, preds, KEYS)
+        latest = last_closed(preds, now).collect() if n else []
+        summary = ", ".join(f"{r.symbol}@{r.minute:%H:%M}={r.proba:.2f}/{r.alert_level}" for r in latest)
         preds.unpersist()
         print(f"[scoring_stream] batch={batch_id} {n} prédictions {summary}", flush=True)
 

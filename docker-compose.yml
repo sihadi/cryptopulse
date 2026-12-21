@@ -436,7 +436,7 @@ services:
     stop_grace_period: 90s
     depends_on:
       hive-metastore: { condition: service_healthy }
-    command: ["sh", "-c", "PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps SPARK_MASTER_URL=local[2] exec python /opt/cryptopulse/spark/jobs/scoring_stream.py"]
+    command: ["sh", "-c", "PYTHONPATH=$$PYTHONPATH:/opt/cryptopulse/.pydeps SPARK_MASTER_URL=local[2] SCORING_MAX_LAG_MINUTES=${SCORING_MAX_LAG_MINUTES:-10} exec python /opt/cryptopulse/spark/jobs/scoring_stream.py"]
     restart: unless-stopped
     mem_limit: 4000m  # JVM 1 Go + Python (MLflow) + 2 workers pandas des features sur 8 jours : 2,5 Go → OOM
 
