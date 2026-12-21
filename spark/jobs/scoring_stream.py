@@ -24,6 +24,7 @@ from pyspark.sql import functions as F
 
 from cryptopulse.config import checkpoint_location, get_spark
 from cryptopulse.delta_io import ensure_table, upsert
+from cryptopulse.supervision import start_watchdog
 from ml.features import FEATURE_COLUMNS, TRAIN_SYMBOLS, build_features
 from ml.train import MODEL_NAME
 
@@ -127,6 +128,7 @@ def main() -> None:
      .option("checkpointLocation", checkpoint_location(QUERY))
      .trigger(processingTime=os.environ.get("SCORING_TRIGGER", "60 seconds")).start())
     print(f"[scoring_stream] démarré run_id={run_id} -> gold.predictions_vol_shock", flush=True)
+    start_watchdog(spark, "scoring-stream")
     spark.streams.awaitAnyTermination()
 
 

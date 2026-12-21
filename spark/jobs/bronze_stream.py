@@ -22,6 +22,7 @@ from delta.tables import DeltaTable
 
 from cryptopulse import vault
 from cryptopulse.config import Settings, checkpoint_location, get_spark, layer_location, table_location
+from cryptopulse.supervision import start_watchdog
 from cryptopulse.transforms.bronze import (
     CDC_EVENTS_SCHEMA,
     CDC_PARTITION_COLUMNS,
@@ -137,6 +138,7 @@ def main() -> None:
     if os.environ.get("BRONZE_CDC", "true").lower() == "true":
         start_cdc(spark, run_id)
         print(f"[bronze_stream] démarré pattern={CDC_PATTERN} -> {CDC_TABLE} (PII chiffrées)", flush=True)
+    start_watchdog(spark, "bronze-stream")
     spark.streams.awaitAnyTermination()
 
 

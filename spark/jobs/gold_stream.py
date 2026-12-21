@@ -20,6 +20,7 @@ from pyspark.sql import functions as F
 
 from cryptopulse.config import checkpoint_location, get_spark
 from cryptopulse.delta_io import upsert
+from cryptopulse.supervision import start_watchdog
 from cryptopulse.transforms.gold_market import OHLCV_KEYS, indicators_1m, ohlcv_1m
 
 QUERY = "gold_stream"
@@ -69,6 +70,7 @@ def main() -> None:
         "spark.executor.memory": os.environ.get("STREAM_EXECUTOR_MEMORY", "1g"),
     })
     start(spark, run_id)
+    start_watchdog(spark, "gold-stream")
     spark.streams.awaitAnyTermination()
 
 

@@ -30,6 +30,7 @@ from cryptopulse import vault
 from cryptopulse.config import checkpoint_location, get_spark, layer_location, table_location
 from cryptopulse.delta_io import merge_insert_only
 from cryptopulse.quality import DQ_RESULTS_SCHEMA, QUARANTINE_SCHEMA, validate
+from cryptopulse.supervision import start_watchdog
 from cryptopulse.transforms import silver as S
 from cryptopulse.transforms.bronze import KEYS_SCHEMA
 
@@ -200,6 +201,7 @@ def main() -> None:
          .foreachBatch(cdc_writer(run_id)).option("checkpointLocation", checkpoint_location(CDC_QUERY))
          .trigger(processingTime=TRIGGER).start())
         print("[silver_stream] démarré bronze.cdc_events -> silver.clients/orders/positions", flush=True)
+    start_watchdog(spark, "silver-stream")
     spark.streams.awaitAnyTermination()
 
 
