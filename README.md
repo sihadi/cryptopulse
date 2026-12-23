@@ -33,6 +33,13 @@ Autres commandes : `make versions` (versions réellement exécutées), `make tes
 - Les images et volumes Docker occupent plusieurs dizaines de Go : placez le disque de Docker Desktop sur un
   disque qui a de la place (*Settings → Resources → Advanced → Disk image location*).
 
+### Démonstration de soutenance
+
+Sur un portable de 16 Go, la démo se fait en deux temps (Q-57) : `make demo-up` (prix en direct, Grafana, Superset,
+Trino, application web), puis `make demo-ml` environ 40 min avant (Bronze, Silver, MLflow et scoring ; Superset et
+Trino sont arrêtés). `make demo-check` suit l'état, `make demo-bad-event` montre la quarantaine dans Grafana.
+Déroulé, scénario et écrans à filmer : [docs/demo.md](docs/demo.md).
+
 ## Ports (interfaces web uniquement)
 
 | Service | URL | Profil |
@@ -53,11 +60,13 @@ réseau Docker interne.
 
 | Profil | Services | Mémoire indicative |
 |---|---|---|
-| `core` | kafka, schema-registry, connect, nifi, postgres, seaweedfs, s3-init, hive-metastore, spark-master, spark-worker (+ ws-gateway, order-simulator en P1) | ~8 Go |
-| `ml` | mlflow (P5) | ~0,5 Go |
+| `core` | kafka, schema-registry, connect, nifi, ws-gateway, order-simulator, postgres, seaweedfs, s3-init, hive-metastore, spark-master, spark-worker | ~8 Go |
+| `streaming` | bronze-stream, silver-stream, scoring-stream (avec gold-stream) | 1,5 à 3,5 Go par flux |
+| `batch` | bronze-batch | ~2 Go pendant le chargement |
+| `ml` | mlflow | ~0,5 Go |
 | `orchestration` | airflow-init, airflow-apiserver, airflow-scheduler, airflow-dag-processor | ~2 Go au repos, jusqu'à 6 Go pendant un job Spark |
-| `bi` | trino (+ superset, grafana, prometheus, pushgateway, kafka-exporter en P7) | ~3 Go |
-| `gov` | openmetadata-* (P8) | ~4 Go |
+| `bi` | trino, superset, grafana, prometheus, pushgateway, kafka-exporter, serving-sink, webapp | ~4 Go |
+| `gov` | openmetadata-* (phase 8, à venir) | ~4 Go |
 | `tools` | dev (tests et CI locale) | — |
 
 ## Restitution (Trino, Superset, Grafana)
@@ -113,11 +122,25 @@ stable **compatible avec les autres**, pas la plus récente à tout prix.
 
 ## Arborescence
 
-Voir [CAHIER_DES_CHARGES.md, section 3](CAHIER_DES_CHARGES.md). Les dossiers des phases suivantes existent déjà (vides).
+Voir [CAHIER_DES_CHARGES.md, section 3](CAHIER_DES_CHARGES.md).
+
+## Documentation
+
+- [docs/architecture.md](docs/architecture.md) : architecture, choix techniques, Lambda, médaillon, traçabilité ;
+- [docs/pipeline.md](docs/pipeline.md) : chaque job, de la source au tableau de bord ;
+- [docs/rapport/rapport_cryptopulse.pdf](docs/rapport/rapport_cryptopulse.pdf) : rapport de projet
+  (sources dans `docs/rapport/`, `python docs/rapport/build_rapport.py` pour le régénérer) ;
+- [docs/soutenance/soutenance_cryptopulse.pdf](docs/soutenance/soutenance_cryptopulse.pdf) : diapositives de soutenance
+  (`docs/soutenance/slides.html`, `python docs/soutenance/build_slides.py` pour les régénérer) ;
+- [docs/contributions.md](docs/contributions.md) : qui a fait quoi.
 
 ## Avancement
 
 | Phase | Statut |
 |---|---|
-| P0 Socle | en validation |
-| P1 → P9 | à faire |
+| P0 Socle → P4 Gold + Lambda | validées |
+| P5 ML, P6 Orchestration | validées avec réserves |
+| P7 Restitution | en cours |
+| P8 Gouvernance, P9 Livrables | à faire |
+
+Le détail des décisions est dans [VALIDATIONS.md](VALIDATIONS.md).
