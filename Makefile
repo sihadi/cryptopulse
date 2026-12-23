@@ -15,7 +15,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: demo-up demo-ml demo-check demo-bad-event views superset-zip test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+.PHONY: restart demo-up demo-ml demo-check demo-bad-event views superset-zip test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -49,11 +49,32 @@ up: .env ## Démarre core + ml + orchestration + bi : attend la chaîne critique
 	$(DC) $(CORE_PROFILES) up -d --no-build
 	@echo ">>> chaîne critique prête ; NiFi, Connect et Trino finissent de démarrer en fond (make status)"
 
-stop: .env ## Arrêt propre en gardant les conteneurs : à lancer avant d'éteindre le PC (Q-36)
-	$(DC) $(ALL_PROFILES) --profile streaming stop
+# Arrêt dans l'ordre inverse des dépendances (Q-58) : les flux Spark valident leur checkpoint pendant que
+# Kafka et SeaweedFS répondent encore, les applications ferment leurs connexions avant PostgreSQL, et le
+# stockage s'arrête en dernier. Chaque service dispose de son stop_grace_period (docker-compose.yml).
+STOP_1 := bronze-stream silver-stream scoring-stream bronze-batch
+STOP_2 := openmetadata-ingestion openmetadata-server airflow-scheduler airflow-dag-processor airflow-apiserver \
+	superset grafana webapp trino mlflow ws-gateway nifi connect order-simulator serving-sink \
+	prometheus pushgateway kafka-exporter dev
+STOP_3 := schema-registry spark-worker spark-master hive-metastore openmetadata-opensearch openmetadata-db
+STOP_4 := kafka postgres seaweedfs
+ALL_STOP_PROFILES := $(ALL_PROFILES) --profile streaming --profile batch --profile tools
 
-start: .env ## Redémarre après un make stop (mêmes vagues que up)
+stop: .env ## Arrêt propre et ordonné, conteneurs conservés : à lancer AVANT d'éteindre le PC (Q-36, Q-58)
+	@for wave in "$(STOP_1)" "$(STOP_2)" "$(STOP_3)" "$(STOP_4)"; do \
+	  echo ">>> arrêt : $$wave"; \
+	  $(DC) $(ALL_STOP_PROFILES) stop $$wave || exit 1; \
+	done
+	@echo ">>> plateforme arrêtée proprement : vous pouvez quitter Docker Desktop puis éteindre le PC"
+
+start: .env ## Redémarrage complet après make stop : socle par vagues, flux Spark, puis contrôle de santé
 	@$(MAKE) --no-print-directory up
+	@$(MAKE) --no-print-directory stream
+	$(PY) scripts/status.py --wait 900 $(CORE_PROFILES)
+
+restart: .env ## make stop puis make start
+	@$(MAKE) --no-print-directory stop
+	@$(MAKE) --no-print-directory start
 
 up-all: up ## Comme up, plus le profil gov (OpenMetadata)
 	$(DC) $(ALL_PROFILES) up -d --no-build

@@ -46,3 +46,27 @@ def test_make_up_never_uses_demo_epoch():
     assert "EPOCH" not in up
     for target in ("demo-up", "demo-ml", "demo-bad-event", "demo-check"):
         assert re.search(rf"^{target}: .env ## ", makefile, flags=re.M), target
+
+
+def _make_var(name: str) -> list[str]:
+    text = (ROOT / "Makefile").read_text(encoding="utf-8").replace("\\\n", " ")
+    m = re.search(rf"^{name} := (.+)$", text, re.M)
+    assert m, name
+    return m.group(1).split()
+
+
+def test_make_stop_orders_waves_and_covers_every_service():
+    """Q-58 : flux Spark en premier, stockage en dernier, aucun service oublié."""
+    waves = [_make_var(f"STOP_{i}") for i in range(1, 5)]
+    assert {"bronze-stream", "silver-stream", "scoring-stream"} <= set(waves[0])
+    assert set(waves[3]) == {"kafka", "postgres", "seaweedfs"}
+    stopped = {s for w in waves for s in w}
+    services = yaml.safe_load((ROOT / "docker-compose.yml").read_text(encoding="utf-8"))["services"]
+    one_shot = {n for n, s in services.items() if str(s.get("restart", "")) == "no"}
+    assert set(services) - one_shot <= stopped
+
+
+def test_make_start_relaunches_streams():
+    text = (ROOT / "Makefile").read_text(encoding="utf-8")
+    block = text.split("\nstart:", 1)[1].split("\n\n", 1)[0]
+    assert "up" in block and "stream" in block and "status.py" in block

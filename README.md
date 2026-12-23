@@ -63,6 +63,17 @@ Les 4 tableaux de bord Superset sont importés automatiquement au démarrage de 
 provisionné en code : ils affichent les données dès que les étapes 2 à 4 ont tourné. L'application web est sur
 `http://localhost:8090`. Ensuite, le DAG Airflow `cryptopulse_end_to_end` enchaîne chaque nuit les étapes 3 et 4.
 
+### Arrêt et redémarrage
+
+```bash
+make stop      # AVANT d'éteindre le PC : arrêt ordonné (flux Spark → applications → Spark → Kafka, PostgreSQL, SeaweedFS)
+make start     # au redémarrage : socle par vagues, flux Spark, puis contrôle de santé (make status)
+make restart   # les deux à la suite
+```
+
+Quittez Docker Desktop seulement après `make stop`, et n'éteignez pas le PC sur batterie avec Docker lancé : un arrêt
+brutal impose à Kafka, PostgreSQL et NiFi une réparation de leurs journaux au démarrage suivant (Q-36, Q-58).
+
 ### Conseils Windows / WSL2
 
 - Travaillez dans un terminal Ubuntu (WSL2) : `cd /mnt/c/.../cryptopulse`.
