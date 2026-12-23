@@ -78,6 +78,11 @@ tr.hl td { background: #f1fbe0; font-weight: 700; }
 .zwrap.wide { grid-template-columns: 1fr; grid-template-rows: 250px 1fr; gap: 18px; }
 .zwrap.wide .comps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; align-content: start; }
 .comps.dense .comp { padding: 6px 12px; } .comps.dense .comp .r { font-size: 13px; } .comps.dense .comp .h { font-size: 15.5px; }
+.code { background: #14183a; color: #e6e9f5; border-radius: 12px; padding: 14px 18px; font: 13.5px/1.5 "Cascadia Mono", Consolas, "Courier New", monospace; white-space: pre; overflow: hidden; }
+.code .c { color: #8fa0c8; } .code .k { color: #c9f24b; } .code .s { color: #9fd8ff; }
+table.sm { font-size: 14.5px; } table.sm td, table.sm th { padding: 6px 9px; }
+.mini3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.mini3 .card { padding: 12px 16px; } .mini3 .card h3 { font-size: 17px; margin-bottom: 4px; } .mini3 .card p { font-size: 14px; margin: 0; line-height: 1.4; }
 </style>
 </head>
 <body>
@@ -104,8 +109,8 @@ tr.hl td { background: #f1fbe0; font-weight: 700; }
   <div class="plan">
     <div class="it"><div class="n">1</div><div><div class="t">Contexte et problématique</div><div class="d">marchés crypto et or, question métier</div></div></div>
     <div class="it"><div class="n">2</div><div><div class="t">Architecture</div><div class="d">vue d'ensemble, puis zoom sur chaque couche et chaque composant</div></div></div>
-    <div class="it"><div class="n">3</div><div><div class="t">Traitement des données</div><div class="d">Lambda, médaillon Delta, qualité, tables Gold</div></div></div>
-    <div class="it"><div class="n">4</div><div><div class="t">Apprentissage automatique</div><div class="d">choc de volatilité à 15 min, résultats, ablation or</div></div></div>
+    <div class="it"><div class="n">3</div><div><div class="t">Ingestion et traitement</div><div class="d">push / pull, EtLT, CDC, fiabilité ; Lambda, qualité, Gold</div></div></div>
+    <div class="it"><div class="n">4</div><div><div class="t">Apprentissage automatique</div><div class="d">Spark ML, modèles, MLflow, métriques, ablation or</div></div></div>
     <div class="it"><div class="n">5</div><div><div class="t">Orchestration et restitution</div><div class="d">Airflow, Superset, Grafana, application web</div></div></div>
     <div class="it"><div class="n">6</div><div><div class="t">Gouvernance</div><div class="d">RGPD, sécurité, traçabilité</div></div></div>
     <div class="it"><div class="n">7</div><div><div class="t">Démarche, difficultés, conclusion</div><div class="d">phases validées, limites, perspectives</div></div></div>
@@ -238,6 +243,78 @@ tr.hl td { background: #f1fbe0; font-weight: 700; }
   <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
 </section>
 
+<!-- 4bis. Ingestion (chapitre 2) -->
+<section class="slide">
+  <div class="kick">3 · Ingestion</div>
+  <h2>Ingestion : push, pull et EtLT</h2>
+  <table class="sm">
+    <tr><th>Mode</th><th>Flux CryptoPulse</th><th>Pourquoi ce mode</th></tr>
+    <tr><td><b>Push</b> — événements</td><td>WebSocket Binance, Coinbase, Kraken, mempool.space → <code>ws-gateway</code></td><td>le temps réel n'existe qu'en push</td></tr>
+    <tr><td><b>Push</b> — journal</td><td>Debezium suit le WAL de PostgreSQL (clients, ordres, positions)</td><td>les changements sans requête de polling</td></tr>
+    <tr><td><b>Pull</b> — polling</td><td>NiFi <code>InvokeHTTP</code> : or spot 30 s, open interest 10 s, Fear &amp; Greed 1 h</td><td>ces sources n'existent qu'en REST</td></tr>
+    <tr><td><b>Pull</b> — batch</td><td>archives Binance Vision et Dukascopy de J-1, contrôle SHA-256, manifeste</td><td>publiées une fois par jour</td></tr>
+    <tr><td><b>Pull</b> — secours</td><td><code>rest_fallback</code> toutes les 1 à 2 s si un WebSocket tombe</td><td>dégrader la latence plutôt que perdre le flux</td></tr>
+  </table>
+  <div class="mini3" style="margin-top:18px">
+    <div class="card"><span class="tag">t — avant le chargement</span><h3>Enveloppe et chiffrement</h3><p>Enveloppe JSON commune (<code>event_id</code>, source, <code>event_ts</code>, payload) ; PII clients chiffrées AES-GCM <b>avant</b> Bronze.</p></div>
+    <div class="card"><span class="tag">L — chargement</span><h3>Bronze brut</h3><p>Ajout seul, sans filtrage, avec topic, partition et offset Kafka : tout peut être rejoué.</p></div>
+    <div class="card"><span class="tag">T — après le chargement</span><h3>Spark</h3><p>Typage, dédoublonnage et qualité (Silver), puis agrégats, indicateurs, crypto × or et VaR (Gold).</p></div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">3 · Ingestion</div>
+  <h2>CDC Debezium : snapshot initial, puis le journal</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap: 30px; align-items: start">
+    <div class="code"><span class="c">// connect/debezium-clients.json (extrait)</span>
+{
+  <span class="s">"connector.class"</span>: <span class="s">"...PostgresConnector"</span>,
+  <span class="s">"plugin.name"</span>: <span class="k">"pgoutput"</span>,
+  <span class="s">"topic.prefix"</span>: <span class="k">"cdc"</span>,
+  <span class="s">"table.include.list"</span>:
+     <span class="k">"public.clients,public.orders,public.positions"</span>,
+  <span class="s">"slot.name"</span>: <span class="k">"cryptopulse_cdc"</span>,
+  <span class="s">"snapshot.mode"</span>: <span class="k">"initial"</span>,
+  <span class="s">"tombstones.on.delete"</span>: <span class="k">"true"</span>,
+  <span class="s">"database.password"</span>: <span class="k">"${env:POSTGRES_PASSWORD}"</span>
+}</div>
+    <ul class="b" style="font-size:16.5px;margin:0">
+      <li><b class="k">Pourquoi le journal :</b> il voit les DELETE (positions fermées), avec quelques secondes de latence et une charge très faible sur la base.</li>
+      <li><b class="k">Deux phases :</b> snapshot des 50 000 clients (<code>op = r</code>), puis <code>c / u / d</code> au fil du WAL ; la position (LSN) est gardée dans les offsets de Kafka Connect.</li>
+      <li><b class="k">Écartés :</b> incrémental par colonne (ne voit pas les suppressions) et triggers (alourdissent les 20 ordres/s).</li>
+      <li><b class="k">Usage :</b> <code>cdc.public.*</code> → <code>silver.clients / orders / positions</code> → <code>gold.client_risk</code> (VaR).</li>
+      <li>Aucun secret dans le JSON versionné : <code>${env:…}</code> lu dans <code>.env</code>.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">3 · Ingestion</div>
+  <h2>Fiabilité : au moins une fois + récepteur idempotent</h2>
+  <table class="sm">
+    <tr><th>Étape</th><th>Réglage</th><th>Garantie</th></tr>
+    <tr><td>ws-gateway → Kafka</td><td><code>acks=all</code>, <code>enable.idempotence</code>, reconnexion 1 → 30 s, ping/pong</td><td>pas de doublon ni de perte côté producteur</td></tr>
+    <tr><td>Debezium → Kafka</td><td>position LSN dans les offsets de Kafka Connect</td><td>au moins une fois après un redémarrage</td></tr>
+    <tr><td>Kafka → Bronze</td><td>checkpoint sur S3, commit Delta, <code>maxOffsetsPerTrigger</code> = 50 000</td><td>lot rejoué à l'identique, mémoire bornée</td></tr>
+    <tr><td>Bronze → Silver</td><td><code>dropDuplicates</code> + <code>MERGE</code> sur <code>event_id</code>, watermark 10 min sur <code>event_ts</code></td><td><b>effet exactement une fois</b></td></tr>
+    <tr><td>Données invalides</td><td>Great Expectations → <code>silver.quarantine</code> (rôle de DLQ)</td><td>rien n'est perdu, rien n'entre en silence</td></tr>
+  </table>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap: 22px; margin-top: 16px; flex: none">
+    <div class="code"><span class="c"># ingestion/kafka_sink.py</span>
+Producer({<span class="s">"acks"</span>: <span class="k">"all"</span>,
+          <span class="s">"enable.idempotence"</span>: <span class="k">True</span>,
+          <span class="s">"linger.ms"</span>: <span class="k">20</span>})</div>
+    <div class="code"><span class="c"># cryptopulse/delta_io.py — MERGE insert-only</span>
+DeltaTable.forName(spark, name).alias(<span class="s">"t"</span>)
+  .merge(good.alias(<span class="s">"s"</span>), <span class="s">"t.event_id = s.event_id"</span>)
+  .whenNotMatchedInsertAll().execute()</div>
+  </div>
+  <p class="quote" style="margin-top:22px;font-size:19px">Au moins une fois + récepteur idempotent = effet exactement une fois : pas de transactions Kafka, car la cible finale est Delta et c'est le MERGE qui rend l'écriture idempotente.</p>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
 <!-- 5. Lambda + médaillon -->
 <section class="slide">
   <div class="kick">3 · Traitement</div>
@@ -293,25 +370,95 @@ tr.hl td { background: #f1fbe0; font-weight: 700; }
   <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
 </section>
 
+<!-- 7bis. Spark ML -->
+<section class="slide">
+  <div class="kick">4 · Apprentissage automatique</div>
+  <h2>Spark ML : transformers et estimators</h2>
+  <div class="mini3">
+    <div class="card"><span class="tag">Transformer</span><h3>transform(df) → df</h3><p>Ajoute une ou des colonnes, sans apprendre : <code>VectorAssembler</code>, un modèle déjà entraîné.</p></div>
+    <div class="card"><span class="tag">Estimator</span><h3>fit(df) → Model</h3><p>Apprend sur les données et rend un <i>Model</i>, qui est un transformer : <code>Imputer</code>, <code>StandardScaler</code>, <code>GBTClassifier</code>.</p></div>
+    <div class="card"><span class="tag">Pipeline</span><h3>une chaîne d'étapes</h3><p>Un <code>fit()</code> sur l'entraînement donne un <i>PipelineModel</i>, réutilisé tel quel par le scoring en streaming.</p></div>
+  </div>
+  <div class="cols" style="grid-template-columns: 1fr 1.08fr; gap: 24px; margin-top: 16px; align-items: start">
+    <table class="sm">
+      <tr><th>Étape (ml/train.py)</th><th>Type</th><th>Rôle</th></tr>
+      <tr><td><code>Imputer</code></td><td>Estimator</td><td>médiane des valeurs manquantes</td></tr>
+      <tr><td><code>StringIndexer</code></td><td>Estimator</td><td><code>symbol</code>, <code>asset_class</code> → index</td></tr>
+      <tr><td><code>VectorAssembler</code></td><td>Transformer</td><td>25 variables → un vecteur</td></tr>
+      <tr><td><code>StandardScaler</code></td><td>Estimator</td><td>centre et réduit</td></tr>
+      <tr><td>LR, RF, GBT</td><td>Estimator → Model</td><td>probabilité de choc</td></tr>
+    </table>
+    <div class="code" style="font-size:12.5px"><span class="c"># ml/train.py</span>
+<span class="k">def</span> preprocessing(features):
+    imputed = [f<span class="s">"{c}_imp"</span> <span class="k">for</span> c <span class="k">in</span> features]
+    <span class="k">return</span> Pipeline(stages=[
+      Imputer(inputCols=features, outputCols=imputed,
+              strategy=<span class="s">"median"</span>),
+      StringIndexer(inputCols=CATEGORICAL, ...,
+                    handleInvalid=<span class="s">"keep"</span>),
+      VectorAssembler(inputCols=imputed + idx,
+                      outputCol=<span class="s">"raw_features"</span>),
+      StandardScaler(inputCol=<span class="s">"raw_features"</span>,
+                     outputCol=<span class="s">"features"</span>)])
+
+<span class="c"># ajusté sur l'entraînement SEUL : aucune fuite</span>
+prep = preprocessing(usable).fit(train_df)</div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">4 · Apprentissage automatique</div>
+  <h2>Modèles, protocole et suivi MLflow</h2>
+  <div class="cols" style="grid-template-columns: 1.05fr 1fr; gap: 26px">
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <div class="code" style="font-size:12.5px"><span class="c"># ml/train.py — classifiers()</span>
+common = {<span class="s">"featuresCol"</span>: <span class="s">"features"</span>, <span class="s">"labelCol"</span>: <span class="s">"label"</span>,
+          <span class="s">"weightCol"</span>: <span class="s">"weight"</span>}   <span class="c"># déséquilibre</span>
+LogisticRegression(maxIter=<span class="k">100</span>, regParam=<span class="k">0.01</span>, **common)
+RandomForestClassifier(numTrees=<span class="k">100</span>, maxDepth=<span class="k">8</span>, **common)
+<span class="k">for</span> d, it, st <span class="k">in</span> product([<span class="k">4</span>, <span class="k">6</span>], [<span class="k">50</span>, <span class="k">100</span>], [<span class="k">0.05</span>, <span class="k">0.1</span>]):
+    GBTClassifier(maxDepth=d, maxIter=it, stepSize=st, **common)
+
+<span class="k">with</span> mlflow.start_run(run_name=name, nested=<span class="k">True</span>):
+    mlflow.log_params(...); mlflow.log_metrics(...)</div>
+      <table class="sm">
+        <tr><th>Modèle</th><th>Rôle</th></tr>
+        <tr><td>Règle de référence</td><td>score = rv_15 / p95 sur 7 jours</td></tr>
+        <tr><td>Régression logistique</td><td>linéaire, rapide, interprétable</td></tr>
+        <tr><td>Forêt aléatoire</td><td>100 arbres, profondeur 8</td></tr>
+        <tr><td>GBT (champion)</td><td>grille de 8 combinaisons</td></tr>
+        <tr><td>KMeans (secondaire)</td><td>k ∈ [4, 10] par silhouette → anomalies</td></tr>
+      </table>
+    </div>
+    <ul class="b" style="font-size:16px;margin:0">
+      <li><b class="k">Découpage chronologique</b> 70 / 15 / 15 avec un trou de 15 min : le test est dans le futur, jamais mélangé.</li>
+      <li><b class="k">Déséquilibre :</b> environ 3 % de chocs, compensés par <code>weightCol</code>.</li>
+      <li><b class="k">Sélection :</b> meilleur GBT sur la validation ; seuil d'alerte = meilleur F1 sur la validation.</li>
+      <li><b class="k">MLflow :</b> paramètres, métriques, courbes PR / ROC, variables, version Delta des features, commit Git.</li>
+      <li><b class="k">Registre :</b> <code>vol_shock_classifier</code> ; alias <code>champion</code> seulement si AUC-PR &gt; règle ET &gt; champion actuel ; le scoring charge <code>@champion</code>.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
 <!-- 8. ML -->
 <section class="slide">
   <div class="kick">4 · Apprentissage automatique</div>
-  <h2>Prédire le choc de volatilité à 15 minutes</h2>
-  <p class="lead" style="margin-bottom:12px">Label : volatilité des 15 prochaines minutes &gt; 95<sup>e</sup> centile des 7 jours précédents. 25 variables, fenêtres passées uniquement. Pipeline Spark ML, suivi et registre MLflow.</p>
-  <div class="cols" style="grid-template-columns: 1.25fr 1fr">
-    <table>
-      <tr><th>Modèle</th><th class="num">AUC-PR test</th></tr>
-      <tr><td>Règle de référence</td><td class="num">0,189</td></tr>
-      <tr><td>Régression logistique</td><td class="num">0,174</td></tr>
-      <tr><td>Forêt aléatoire</td><td class="num">0,248</td></tr>
-      <tr class="hl"><td>GBT retenu (sélection sur la validation) — champion</td><td class="num">0,193</td></tr>
-      <tr><td>GBT sans les variables or (ablation)</td><td class="num">0,204</td></tr>
-    </table>
-    <ul class="b" style="font-size:17px">
-      <li>Bien au-dessus du hasard (~0,05), à peine au-dessus d'une règle simple : la volatilité passée reste le meilleur prédicteur.</li>
-      <li><b class="k">Ablation or</b> : Δ AUC-PR = −0,011, l'or n'aide pas sur l'historique disponible.</li>
-      <li>KMeans (k = 6, silhouette 0,726) : 1 % de minutes anormales.</li>
-    </ul>
+  <h2>Résultats sur le jeu de test</h2>
+  <p class="lead" style="margin-bottom:10px">Choc = volatilité des 15 prochaines minutes &gt; 95<sup>e</sup> centile des 7 jours précédents ; 25 597 minutes de test, dont 814 chocs (3,2 %).</p>
+  <table class="sm">
+    <tr><th>Modèle</th><th class="num">AUC-PR</th><th class="num">AUC-ROC</th><th class="num">F1</th><th class="num">Précision</th><th class="num">Rappel</th><th class="num">Alerte ≥ 5 min</th></tr>
+    <tr><td>Règle de référence</td><td class="num">0,189</td><td class="num">0,845</td><td class="num">0,285</td><td class="num">0,235</td><td class="num">0,361</td><td class="num">52 %</td></tr>
+    <tr><td>Régression logistique</td><td class="num">0,174</td><td class="num">0,834</td><td class="num">0,282</td><td class="num">0,271</td><td class="num">0,295</td><td class="num">57 %</td></tr>
+    <tr><td>Forêt aléatoire</td><td class="num">0,248</td><td class="num">0,848</td><td class="num">0,279</td><td class="num">0,216</td><td class="num">0,396</td><td class="num">63 %</td></tr>
+    <tr class="hl"><td>GBT retenu — champion</td><td class="num">0,193</td><td class="num">0,828</td><td class="num">0,246</td><td class="num">0,228</td><td class="num">0,267</td><td class="num">45 %</td></tr>
+    <tr><td>GBT sans les variables or (ablation)</td><td class="num">0,204</td><td class="num">0,848</td><td class="num">0,247</td><td class="num">0,256</td><td class="num">0,238</td><td class="num">46 %</td></tr>
+  </table>
+  <div class="mini3" style="margin-top:16px">
+    <div class="card"><span class="tag">Métriques</span><h3>Pourquoi l'AUC-PR</h3><p>Avec 3 % de chocs, l'AUC-ROC flatte tout modèle ; l'AUC-PR mesure la qualité des alertes (hasard ≈ 0,03). F1, précision et rappel au seuil choisi sur la validation.</p></div>
+    <div class="card"><span class="tag">Champion</span><h3>Matrice de confusion</h3><p>217 chocs détectés, 597 manqués ; 736 fausses alertes pour 24 097 minutes calmes bien classées.</p></div>
+    <div class="card"><span class="tag">Lecture</span><h3>Constat honnête</h3><p>Au-dessus du hasard, à peine au-dessus de la règle : la volatilité passée prédit le mieux. Ablation or : Δ AUC-PR = −0,011. KMeans : k = 6, 1 % d'anomalies.</p></div>
   </div>
   <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
 </section>

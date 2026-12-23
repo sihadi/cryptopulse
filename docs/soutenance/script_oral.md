@@ -1,6 +1,6 @@
 # CryptoPulse — script de la soutenance
 
-Texte à dire pour chacune des 21 diapositives de `soutenance_cryptopulse.pptx` (le même texte est dans les notes de l'orateur de chaque diapositive). Environ 2306 mots, soit 18 minutes à un rythme posé, hors démonstration et questions. La répartition entre les membres est une suggestion à ajuster.
+Texte à dire pour chacune des 26 diapositives de `soutenance_cryptopulse.pptx` (le même texte est dans les notes de l'orateur de chaque diapositive). Environ 3131 mots, soit 24 minutes à un rythme posé, hors démonstration et questions. La répartition entre les membres est une suggestion à ajuster.
 
 ## 1. Couverture — Aya
 
@@ -16,7 +16,7 @@ Notre présentation suit huit parties.
 
 D'abord le contexte et la question métier. Ensuite l'architecture : une vue d'ensemble, puis un zoom sur chaque couche et chaque composant, pour que vous voyiez le rôle précis de chaque technologie.
 
-Nous détaillerons ensuite le traitement des données, avec l'architecture Lambda, le médaillon Delta et le contrôle qualité ; puis le modèle d'apprentissage automatique et ses résultats. Viendront l'orchestration et la restitution, la gouvernance, puis notre démarche, les difficultés rencontrées et la conclusion. Nous terminerons par la démonstration.
+Nous détaillerons ensuite l'ingestion, à la lumière du chapitre 2 du cours : modes push et pull, approche EtLT, capture des changements avec Debezium et garanties de livraison ; puis le traitement, avec l'architecture Lambda, le médaillon Delta et le contrôle qualité. Viendra le modèle d'apprentissage automatique : le fonctionnement de Spark ML, les modèles comparés, le suivi MLflow et les métriques. Viendront l'orchestration et la restitution, la gouvernance, puis notre démarche, les difficultés rencontrées et la conclusion. Nous terminerons par la démonstration.
 
 ## 3. Problématique — Aya
 
@@ -92,7 +92,31 @@ Pour la gouvernance, OpenLineage enregistre le lignage de chaque job Spark et Ai
 
 Prometheus collecte les métriques de tous les services, et l'infrastructure tient dans un Docker Compose de trente-deux services aux versions épinglées, avec des profils pour ne démarrer que le nécessaire. Aucun secret n'est versionné.
 
-## 11. Architecture Lambda et médaillon — Youssef
+## 11. Ingestion : push, pull et EtLT — Youssef
+
+Revenons sur l'ingestion, en suivant le chapitre 2 du cours.
+
+Nous utilisons les deux modes de déclenchement. En push, les plateformes nous envoient chaque transaction par WebSocket, reçue par notre service ws-gateway, et PostgreSQL pousse ses changements par son journal, que Debezium suit. En pull, NiFi interroge les API REST : l'or spot toutes les trente secondes, l'open interest toutes les dix secondes, le sentiment toutes les heures. Les archives de la veille sont téléchargées chaque nuit avec un contrôle SHA-256, et un service de secours interroge les API REST toutes les une à deux secondes si un WebSocket tombe : on dégrade la latence plutôt que de perdre le flux.
+
+Notre approche est EtLT. Le petit t, avant le chargement, met chaque message dans une enveloppe commune et chiffre les données personnelles des clients avant même Bronze. Le L charge tout en brut dans Bronze, en ajout seul, ce qui permet de tout rejouer. Le grand T est fait ensuite par Spark : typage, dédoublonnage et qualité en Silver, puis agrégats, indicateurs et VaR en Gold.
+
+## 12. CDC Debezium — Youssef
+
+Pour les données clients, nous avons choisi la capture des changements par le journal, avec Debezium.
+
+Voici l'extrait réel de notre configuration. Le plugin pgoutput est natif de PostgreSQL ; le préfixe cdc donne les topics cdc.public.clients, orders et positions ; et le mode de snapshot initial copie d'abord les cinquante mille clients, avec des événements de type r, avant de suivre le journal avec des insertions, mises à jour et suppressions.
+
+Pourquoi ce choix ? Une extraction incrémentale par colonne ne verrait pas les positions supprimées, et la VaR d'un client compterait des positions fantômes. Les triggers alourdiraient chaque écriture. Le journal, lui, voit tout, avec quelques secondes de latence et une charge très faible. La position de lecture est mémorisée dans les offsets de Kafka Connect, et aucun mot de passe n'apparaît dans le fichier versionné.
+
+## 13. Fiabilité de l'ingestion — Youssef
+
+Que se passe-t-il quand une panne survient en plein flux ? Chaque étape a sa garantie.
+
+Le producteur Kafka de ws-gateway utilise acks égal all et l'idempotence : ses nouvelles tentatives ne créent pas de doublon. Debezium reprend à sa dernière position, au moins une fois. Spark garde ses offsets dans un checkpoint sur S3 et ne les valide qu'après le commit Delta, avec une taille de lot bornée à cinquante mille messages pour ne pas saturer la mémoire après une longue coupure.
+
+Enfin, Silver dédoublonne et fait un MERGE sur l'identifiant d'événement, avec un watermark de dix minutes sur l'heure de l'événement. C'est la formule du cours : au moins une fois, plus un récepteur idempotent, donne un effet exactement une fois. Les lignes invalides partent en quarantaine, qui joue le rôle de file des messages en erreur : rien n'est perdu, et rien n'entre en silence.
+
+## 14. Architecture Lambda et médaillon — Youssef
 
 Passons au traitement. Nous avons choisi une architecture Lambda, avec deux chemins.
 
@@ -102,7 +126,7 @@ Le reproche classique fait à Lambda est de devoir écrire deux fois la même lo
 
 Les données sont organisées en médaillon : Bronze brut et sans perte, Silver typé et contrôlé, Gold métier.
 
-## 12. Qualité : Great Expectations — Youssef
+## 15. Qualité : Great Expectations — Youssef
 
 La qualité est contrôlée par Great Expectations, à l'entrée de Silver, avec une suite de règles par table.
 
@@ -110,7 +134,7 @@ Pour les transactions, nous vérifions par exemple que le prix et la quantité s
 
 Une ligne qui échoue n'est pas perdue : elle part en quarantaine avec la liste des règles en échec et la version de la suite. Les résultats de chaque règle sont historisés. Nous le montrerons en démonstration en injectant une transaction au prix de moins un.
 
-## 13. Gold, cube et vues Trino — Jihane
+## 16. Gold, cube et vues Trino — Jihane
 
 La couche Gold contient les tables métier : les bougies d'une minute, les indicateurs techniques comme le RSI, le MACD ou les bandes de Bollinger, les indicateurs croisés crypto et or, les liquidations par minute avec détection de cascade, et le risque clients, calculé par une VaR à 95 % sur un jour.
 
@@ -118,15 +142,31 @@ Le cube Spark SQL permet l'analyse multidimensionnelle.
 
 La réconciliation fonctionne : pour le 18 décembre, plus de trois cent quatre-vingt-dix minutes ont été comparées sur le bitcoin et l'ether, avec une erreur moyenne sur le prix de clôture de quatre-vingt-un centimes pour le bitcoin. Les vues Trino exposent ces résultats à Superset.
 
-## 14. Apprentissage automatique — Youssef
+## 17. Spark ML : transformers et estimators — Youssef
 
-Le modèle prédit un choc de volatilité à quinze minutes. Le label vaut un si la volatilité des quinze minutes suivantes dépasse le quatre-vingt-quinzième centile des sept jours précédents. Nous utilisons vingt-cinq variables, toutes calculées sur le passé uniquement, ce qu'un test vérifie.
+Le modèle est construit avec Spark ML, qui repose sur deux notions.
 
-Comme les chocs sont rares, la métrique principale est l'AUC-PR. Le gradient boosting retenu, sélectionné sur la validation, obtient 0,193 sur le test, contre 0,189 pour une règle simple. Le modèle fait donc bien mieux que le hasard, autour de 0,05, mais à peine mieux qu'une règle : la volatilité passée reste le meilleur prédicteur, ce qui est cohérent avec la littérature.
+Un transformer prend un DataFrame et en rend un autre, en ajoutant des colonnes, sans rien apprendre : c'est le cas du VectorAssembler. Un estimator, lui, apprend : sa méthode fit renvoie un modèle, qui est à son tour un transformer. L'Imputer apprend les médianes, le StandardScaler la moyenne et l'écart-type, et les classifieurs apprennent leurs paramètres.
 
-L'ablation montre que les variables liées à l'or n'améliorent pas la prédiction sur notre historique : c'est un résultat négatif, mais mesuré honnêtement.
+Un pipeline enchaîne ces étapes. Voici notre code réel : imputation par la médiane, indexation du symbole et de la classe d'actif, assemblage des vingt-cinq variables en un vecteur, puis standardisation. Point important : ce pipeline est ajusté sur le jeu d'entraînement seulement, ce qui évite toute fuite d'information vers la validation et le test. Le modèle obtenu est réutilisé tel quel par le scoring en streaming.
 
-## 15. Orchestration Airflow — Youssef
+## 18. Modèles, protocole et MLflow — Youssef
+
+Nous comparons quatre approches. Une règle de référence, qui rapporte la volatilité récente à son 95e centile sur sept jours ; une régression logistique ; une forêt aléatoire de cent arbres ; et un gradient boosting, dont nous testons huit combinaisons de profondeur, d'itérations et de pas d'apprentissage. Un KMeans sert en complément à détecter les minutes anormales.
+
+Le protocole respecte le temps : découpage chronologique 70, 15, 15, avec un trou de quinze minutes, pour que le test soit toujours dans le futur. Comme il n'y a qu'environ 3 % de chocs, chaque ligne reçoit un poids. Le meilleur gradient boosting et le seuil d'alerte sont choisis sur la validation.
+
+Tout est suivi dans MLflow : paramètres, métriques, courbes, liste des variables, version Delta des données et commit Git. Le modèle est enregistré sous le nom vol_shock_classifier, et ne reçoit l'alias champion que s'il bat à la fois la règle et le champion actuel ; c'est ce champion que charge le scoring.
+
+## 19. Résultats du modèle — Youssef
+
+Voici les résultats sur le jeu de test : environ vingt-cinq mille six cents minutes, dont huit cent quatorze chocs, soit 3,2 %.
+
+Avec si peu de chocs, l'AUC-ROC flatte tous les modèles, autour de 0,83 à 0,85. La métrique principale est donc l'AUC-PR, qui mesure la qualité des alertes ; le hasard vaut environ 0,03. Le gradient boosting retenu obtient 0,193, contre 0,189 pour la règle de référence. La forêt aléatoire fait mieux sur le test, à 0,248, mais elle a été moins bonne sur la validation, qui seule sert à choisir.
+
+Au seuil choisi, le champion détecte 217 chocs, en manque 597, et émet 736 fausses alertes. Notre constat est donc honnête : le modèle fait bien mieux que le hasard, mais à peine mieux qu'une règle simple, car la volatilité passée reste le meilleur prédicteur. L'ablation montre que les variables liées à l'or n'apportent rien sur notre historique : moins 0,011 d'AUC-PR.
+
+## 20. Orchestration Airflow — Youssef
 
 Toute la chaîne batch est orchestrée par Airflow 3.
 
@@ -134,7 +174,7 @@ Le DAG principal tourne chaque jour à 2 h 15 UTC : il vérifie les sources, cha
 
 Chaque tâche a trois tentatives et une alerte de délai de deux heures. Un second DAG surveille les flux streaming toutes les dix minutes. Chaque job laisse une trace dans une table de suivi et émet des événements de lignage OpenLineage.
 
-## 16. Superset — Jihane
+## 21. Superset — Jihane
 
 Voici deux des quatre tableaux de bord Superset.
 
@@ -142,13 +182,13 @@ Voici deux des quatre tableaux de bord Superset.
 
 Les deux autres tableaux traitent de l'or numérique, c'est-à-dire l'écart entre le jeton PAXG, le perpétuel et le prix spot, et de la qualité du modèle. Tous sont importés automatiquement au démarrage de Superset.
 
-## 17. Grafana et application web — Jihane
+## 22. Grafana et application web — Jihane
 
 Pour le temps réel, Grafana affiche les prix rafraîchis toutes les cinq secondes, les primes entre plateformes, les liquidations et les prédictions du modèle. Sept alertes sont définies : source muette depuis plus d'une minute, retard Kafka, taux de quarantaine, ou probabilité de choc supérieure à 0,7.
 
 À droite, notre application web, qui présente les marchés en direct, le risque de choc par actif, l'or et le bitcoin, les clients exposés, et une page d'accès à tous les outils. Elle fonctionne en mode clair, sombre et sur mobile.
 
-## 18. Gouvernance — Jihane
+## 23. Gouvernance — Jihane
 
 La gouvernance couvre le RGPD, la sécurité et la traçabilité.
 
@@ -158,7 +198,7 @@ La traçabilité est complète : colonnes techniques sur chaque ligne, lignage O
 
 Le catalogue OpenMetadata porte le glossaire métier. Le droit à l'effacement repose sur la destruction de clé : supprimer la clé d'un client rend ses données illisibles partout, puis ses lignes sont effacées de Silver et Gold. Un registre des traitements et une analyse d'impact complètent le dispositif, avec des règles d'accès Trino qui limitent l'analyste à Gold.
 
-## 19. Démarche — Aya
+## 24. Démarche — Aya
 
 Notre démarche a suivi dix phases, de P0, le socle technique, à P9, les livrables. Chaque phase avait des critères d'acceptation mesurables, et nous ne passions à la suivante qu'après une validation écrite d'un membre du trinôme, consignée dans le dépôt.
 
@@ -166,7 +206,7 @@ Les dix phases ont été menées à terme, de l'ingestion à la gouvernance et a
 
 Quelques chiffres : trente-deux services Docker aux versions épinglées, cent dix-neuf tests unitaires réussis en plus des tests d'intégration, cinquante-cinq décisions techniques documentées, et vingt exigences suivies dans une matrice de traçabilité qui relie chaque exigence à son code et à son test.
 
-## 20. Difficultés et limites — Aya
+## 25. Difficultés et limites — Aya
 
 La principale difficulté a été matérielle : faire tourner l'équivalent d'un cluster sur un portable de 16 Go, avec les données Docker sur un disque USB externe. Nous avons dû adapter : une seule JVM par flux, des micro-lots réglables, un mode de rattrapage, et un démarrage par vagues.
 
@@ -174,7 +214,7 @@ Nous avons aussi subi des coupures de courant. PostgreSQL restait bloqué trente
 
 Enfin, les tableaux de bord nous ont révélé une erreur métier : une liquidation de 17,9 millions de dollars invraisemblable, car un contrat BTCUSD vaut cent dollars et non un bitcoin. Nous l'avons corrigée à un seul endroit.
 
-## 21. Conclusion — Aya
+## 26. Conclusion — Aya
 
 Pour conclure, CryptoPulse est une chaîne décisionnelle complète et reproductible : ingestion temps réel, lakehouse, architecture Lambda, qualité, apprentissage automatique, orchestration et restitution. Nos choix sont justifiés et tracés, et la logique métier est unique pour le flux et le batch.
 

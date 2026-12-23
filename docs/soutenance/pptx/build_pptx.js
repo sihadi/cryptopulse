@@ -103,6 +103,24 @@ function bullets(s, items, x, y, w, h, size = 16) {
   s.addText(runs, { x, y, w, h, valign: "top", margin: 0, isTextBox: true });
 }
 
+
+function codeBox(s, x, y, w, h, lines, size = 11) {
+  s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y, w, h, rectRadius: 0.1, fill: { color: C.accent5 }, line: { type: "none" }, objectName: "code" });
+  const runs = lines.map((l, i) => ({ text: l, options: { color: /^\s*(#|\/\/)/.test(l) ? "8FA0C8" : "E6E9F5", breakLine: i < lines.length - 1 } }));
+  s.addText(runs, { x: x + 0.2, y: y + 0.12, w: w - 0.35, h: h - 0.24, fontFace: "Courier New", fontSize: size, valign: "top", margin: 0, isTextBox: true });
+}
+function grid(s, head, rows, x, y, w, colW, opts = {}) {
+  const align = opts.align || [];
+  const hl = opts.hl ?? -1;
+  const H = head.map((t, i) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: C.text2 }, align: align[i] || "left" } }));
+  const R = rows.map((r, j) => r.map((t, i) => {
+    const parts = Array.isArray(t) ? t : [{ text: t }];
+    return { text: parts.map((q) => ({ text: q.text, options: { bold: !!q.bold || j === hl, fontFace: q.code ? "Courier New" : undefined } })),
+      options: { align: align[i] || "left", fill: { color: j === hl ? "F1FBE0" : "FFFFFF" } } };
+  }));
+  s.addTable([H, ...R], { x, y, w, colW, fontSize: opts.size || 13, color: C.text1, border: { type: "solid", pt: 0.75, color: "E3E6EF" }, rowH: opts.rowH || 0.42, margin: 0.07, valign: "middle" });
+}
+
 // ================= 1. Couverture =================
 {
   const s = pres.addSlide({ masterName: "DARK", sectionTitle: sec("Introduction") });
@@ -128,8 +146,8 @@ function bullets(s, items, x, y, w, h, size = 16) {
   const items = [
     ["Contexte et problématique", "marchés crypto et or, question métier"],
     ["Architecture", "vue d'ensemble, puis zoom sur chaque couche et composant"],
-    ["Traitement des données", "Lambda, médaillon Delta, qualité, tables Gold"],
-    ["Apprentissage automatique", "choc de volatilité à 15 min, résultats, ablation or"],
+    ["Ingestion et traitement", "push / pull, EtLT, CDC, fiabilité ; Lambda, qualité, Gold"],
+    ["Apprentissage automatique", "Spark ML, modèles, MLflow, métriques, ablation or"],
     ["Orchestration et restitution", "Airflow, Superset, Grafana, application web"],
     ["Gouvernance", "RGPD, sécurité, traçabilité"],
     ["Démarche, difficultés, conclusion", "phases validées, limites, perspectives"],
@@ -248,9 +266,67 @@ zooms.forEach(([key, title, comps], idx) => {
   notes(s, "z6");
 }
 
+// ================= 10bis. Ingestion (chapitre 2) =================
+{
+  const s = content("3 · Ingestion et traitement", "3 · Ingestion", "Ingestion : push, pull et EtLT");
+  grid(s, ["Mode", "Flux CryptoPulse", "Pourquoi ce mode"], [
+    [[{ text: "Push", bold: true }, { text: " — événements" }], "WebSocket Binance, Coinbase, Kraken, mempool.space → ws-gateway", "le temps réel n'existe qu'en push"],
+    [[{ text: "Push", bold: true }, { text: " — journal" }], "Debezium suit le WAL de PostgreSQL (clients, ordres, positions)", "les changements sans requête de polling"],
+    [[{ text: "Pull", bold: true }, { text: " — polling" }], "NiFi InvokeHTTP : or spot 30 s, open interest 10 s, Fear & Greed 1 h", "ces sources n'existent qu'en REST"],
+    [[{ text: "Pull", bold: true }, { text: " — batch" }], "archives Binance Vision et Dukascopy de J-1, SHA-256, manifeste", "publiées une fois par jour"],
+    [[{ text: "Pull", bold: true }, { text: " — secours" }], "rest_fallback toutes les 1 à 2 s si un WebSocket tombe", "dégrader la latence plutôt que perdre le flux"],
+  ], 0.6, 1.5, 12.1, [2.3, 6.0, 3.8], { size: 12 });
+  card(s, 0.6, 4.35, 3.9, 2.4, "Enveloppe et chiffrement", "Enveloppe JSON commune (event_id, source, event_ts, payload) ; PII clients chiffrées AES-GCM avant Bronze.", { tag: "t — avant le chargement" });
+  card(s, 4.7, 4.35, 3.9, 2.4, "Bronze brut", "Ajout seul, sans filtrage, avec topic, partition et offset Kafka : tout peut être rejoué.", { tag: "L — chargement" });
+  card(s, 8.8, 4.35, 3.9, 2.4, "Spark", "Typage, dédoublonnage et qualité (Silver), puis agrégats, indicateurs, crypto × or et VaR (Gold).", { tag: "T — après le chargement" });
+  notes(s, "ing1");
+}
+
+{
+  const s = content("3 · Ingestion et traitement", "3 · Ingestion", "CDC Debezium : snapshot initial, puis le journal");
+  codeBox(s, 0.6, 1.55, 6.1, 3.75, [
+    "// connect/debezium-clients.json (extrait)",
+    "{",
+    '  "connector.class": "...PostgresConnector",',
+    '  "plugin.name": "pgoutput",',
+    '  "topic.prefix": "cdc",',
+    '  "table.include.list":',
+    '    "public.clients,public.orders,public.positions",',
+    '  "slot.name": "cryptopulse_cdc",',
+    '  "snapshot.mode": "initial",',
+    '  "tombstones.on.delete": "true",',
+    '  "database.password": "${env:POSTGRES_PASSWORD}"',
+    "}",
+  ], 11);
+  bullets(s, [
+    [{ text: "Pourquoi le journal : ", bold: true }, { text: "il voit les DELETE (positions fermées), avec quelques secondes de latence et une charge très faible." }],
+    [{ text: "Deux phases : ", bold: true }, { text: "snapshot des 50 000 clients (op = r), puis c / u / d au fil du WAL ; position LSN dans les offsets de Kafka Connect." }],
+    [{ text: "Écartés : ", bold: true }, { text: "incrémental par colonne (ne voit pas les suppressions), triggers (alourdissent 20 ordres/s)." }],
+    [{ text: "Usage : ", bold: true }, { text: "cdc.public.* → silver.clients / orders / positions → gold.client_risk (VaR)." }],
+    "Aucun secret dans le JSON versionné : ${env:…} lu dans .env.",
+  ], 7.1, 1.6, 5.6, 5.2, 15);
+  notes(s, "ing2");
+}
+
+{
+  const s = content("3 · Ingestion et traitement", "3 · Ingestion", "Fiabilité : au moins une fois + récepteur idempotent");
+  grid(s, ["Étape", "Réglage", "Garantie"], [
+    ["ws-gateway → Kafka", "acks=all, enable.idempotence, reconnexion 1 → 30 s, ping/pong", "pas de doublon ni de perte côté producteur"],
+    ["Debezium → Kafka", "position LSN dans les offsets de Kafka Connect", "au moins une fois après un redémarrage"],
+    ["Kafka → Bronze", "checkpoint sur S3, commit Delta, maxOffsetsPerTrigger = 50 000", "lot rejoué à l'identique, mémoire bornée"],
+    ["Bronze → Silver", "dropDuplicates + MERGE sur event_id, watermark 10 min sur event_ts", [{ text: "effet exactement une fois", bold: true }]],
+    ["Données invalides", "Great Expectations → silver.quarantine (rôle de DLQ)", "rien n'est perdu, rien n'entre en silence"],
+  ], 0.6, 1.5, 12.1, [2.2, 6.1, 3.8], { size: 12 });
+  codeBox(s, 0.6, 4.6, 5.9, 1.3, ["# ingestion/kafka_sink.py", 'Producer({"acks": "all",', '          "enable.idempotence": True,', '          "linger.ms": 20})'], 11);
+  codeBox(s, 6.8, 4.6, 5.9, 1.3, ["# cryptopulse/delta_io.py — MERGE insert-only", 'DeltaTable.forName(spark, name).alias("t")', '  .merge(good.alias("s"), "t.event_id = s.event_id")', "  .whenNotMatchedInsertAll().execute()"], 11);
+  s.addText("Au moins une fois + récepteur idempotent = effet exactement une fois : pas de transactions Kafka, car la cible finale est Delta et c'est le MERGE qui rend l'écriture idempotente.",
+    { x: 0.6, y: 6.05, w: 12.1, h: 0.85, fontSize: 15, italic: true, color: C.text2, margin: 0, valign: "top", isTextBox: true });
+  notes(s, "ing3");
+}
+
 // ================= 11. Lambda =================
 {
-  const s = content("3 · Traitement", "3 · Traitement", "Architecture Lambda et médaillon Delta");
+  const s = content("3 · Ingestion et traitement", "3 · Traitement", "Architecture Lambda et médaillon Delta");
   s.addImage({ ...fit(A("lambda.png"), 0.6, 1.6, 6.6, 4.9), altText: "Architecture Lambda" });
   bullets(s, [
     [{ text: "Speed : ", bold: true }, { text: "Spark 4.2 Structured Streaming, micro-lots de 5 à 30 s." }],
@@ -264,7 +340,7 @@ zooms.forEach(([key, title, comps], idx) => {
 
 // ================= 12. Qualité =================
 {
-  const s = content("3 · Traitement", "3 · Qualité", "Great Expectations à l'entrée de Silver");
+  const s = content("3 · Ingestion et traitement", "3 · Qualité", "Great Expectations à l'entrée de Silver");
   s.addText("Une suite de règles par table Silver ; les lignes en échec partent en quarantaine avec leurs règles, rien n'est perdu.",
     { x: 0.6, y: 1.45, w: 12, h: 0.45, fontSize: 16, color: MUTED, margin: 0, isTextBox: true });
   card(s, 0.6, 2.1, 3.9, 2.3, "Plausibilité", "Prix et quantités > 0, horodatage ≤ maintenant + 5 s, symbole et plateforme autorisés, saut de prix < 20 %, event_id unique.", { tag: "Transactions" });
@@ -280,7 +356,7 @@ zooms.forEach(([key, title, comps], idx) => {
 
 // ================= 13. Gold =================
 {
-  const s = content("3 · Traitement", "3 · Gold", "Tables métier, cube et vues Trino");
+  const s = content("3 · Ingestion et traitement", "3 · Gold", "Tables métier, cube et vues Trino");
   bullets(s, [
     [{ text: "OHLCV 1 min et indicateurs : ", bold: true }, { text: "RSI, MACD, Bollinger, ATR, volatilités réalisées." }],
     [{ text: "Crypto × or : ", bold: true }, { text: "ratio et corrélation BTC/or, primes PAXG et XAUUSDT, primes entre plateformes." }],
@@ -293,35 +369,84 @@ zooms.forEach(([key, title, comps], idx) => {
   notes(s, "gold");
 }
 
-// ================= 14. ML =================
+// ================= 13bis. Spark ML =================
 {
-  const s = content("4 · Apprentissage automatique", "4 · Apprentissage automatique", "Prédire le choc de volatilité à 15 minutes");
-  s.addText("Label : volatilité des 15 prochaines minutes > 95e centile des 7 jours précédents. 25 variables, fenêtres passées uniquement. Pipeline Spark ML, suivi et registre MLflow.",
-    { x: 0.6, y: 1.45, w: 12, h: 0.7, fontSize: 15, color: MUTED, margin: 0, valign: "top", isTextBox: true });
-  const hdr = (t, al) => ({ text: t, options: { bold: true, color: "FFFFFF", fill: { color: C.text2 }, align: al } });
-  const row = (a, b, hl) => [
-    { text: a, options: { bold: !!hl, fill: { color: hl ? "F1FBE0" : "FFFFFF" } } },
-    { text: b, options: { bold: !!hl, align: "right", fill: { color: hl ? "F1FBE0" : "FFFFFF" } } },
-  ];
-  s.addTable([
-    [hdr("Modèle", "left"), hdr("AUC-PR test", "right")],
-    row("Règle de référence", "0,189"),
-    row("Régression logistique", "0,174"),
-    row("Forêt aléatoire", "0,248"),
-    row("GBT retenu (sélection sur la validation) — champion", "0,193", true),
-    row("GBT sans les variables or (ablation)", "0,204"),
-  ], { x: 0.6, y: 2.35, w: 7.0, colW: [5.4, 1.6], fontSize: 14, color: C.text1, border: { type: "solid", pt: 0.75, color: "E3E6EF" }, rowH: 0.52, margin: 0.08 });
-  const stats = [["0,193", "AUC-PR du champion"], ["−0,011", "apport des variables or"]];
-  stats.forEach(([v, l], i) => {
-    const x = 8.0 + i * 2.4;
-    s.addShape(pres.shapes.ROUNDED_RECTANGLE, { x, y: 2.35, w: 2.2, h: 1.5, rectRadius: 0.12, fill: { color: C.accent5 }, line: { type: "none" } });
-    s.addText(v, { x, y: 2.45, w: 2.2, h: 0.75, fontSize: 32, bold: true, color: C.accent3, align: "center", margin: 0, isTextBox: true });
-    s.addText(l, { x: x + 0.1, y: 3.2, w: 2.0, h: 0.55, fontSize: 12, color: "FFFFFF", align: "center", margin: 0, isTextBox: true });
-  });
+  const s = content("4 · Apprentissage automatique", "4 · Apprentissage automatique", "Spark ML : transformers et estimators");
+  card(s, 0.6, 1.5, 3.9, 1.75, "transform(df) → df", "Ajoute des colonnes, sans apprendre : VectorAssembler, un modèle déjà entraîné.", { tag: "Transformer" });
+  card(s, 4.7, 1.5, 3.9, 1.75, "fit(df) → Model", "Apprend et rend un Model, lui-même transformer : Imputer, StandardScaler, GBTClassifier.", { tag: "Estimator" });
+  card(s, 8.8, 1.5, 3.9, 1.75, "une chaîne d'étapes", "Un fit() sur l'entraînement donne un PipelineModel, réutilisé par le scoring en streaming.", { tag: "Pipeline" });
+  grid(s, ["Étape (ml/train.py)", "Type", "Rôle"], [
+    [[{ text: "Imputer", code: true }], "Estimator", "médiane des valeurs manquantes"],
+    [[{ text: "StringIndexer", code: true }], "Estimator", "symbol, asset_class → index"],
+    [[{ text: "VectorAssembler", code: true }], "Transformer", "25 variables → un vecteur"],
+    [[{ text: "StandardScaler", code: true }], "Estimator", "centre et réduit"],
+    ["LR, RF, GBT", "Estimator → Model", "probabilité de choc"],
+  ], 0.6, 3.5, 5.9, [2.0, 1.7, 2.2], { rowH: 0.5, size: 12 });
+  codeBox(s, 6.8, 3.5, 5.9, 3.3, [
+    "# ml/train.py",
+    "def preprocessing(features):",
+    '    imputed = [f"{c}_imp" for c in features]',
+    "    return Pipeline(stages=[",
+    "      Imputer(inputCols=features, outputCols=imputed,",
+    '              strategy="median"),',
+    '      StringIndexer(inputCols=CATEGORICAL, ...),',
+    "      VectorAssembler(inputCols=imputed + idx,",
+    '                      outputCol="raw_features"),',
+    '      StandardScaler(inputCol="raw_features",',
+    '                     outputCol="features")])',
+    "",
+    "# ajusté sur l'entraînement SEUL : aucune fuite",
+    "prep = preprocessing(usable).fit(train_df)",
+  ], 10);
+  notes(s, "sparkml");
+}
+
+{
+  const s = content("4 · Apprentissage automatique", "4 · Apprentissage automatique", "Modèles, protocole et suivi MLflow");
+  codeBox(s, 0.6, 1.5, 6.5, 2.55, [
+    "# ml/train.py — classifiers()",
+    'common = {"featuresCol": "features", "labelCol": "label",',
+    '          "weightCol": "weight"}   # déséquilibre',
+    "LogisticRegression(maxIter=100, regParam=0.01, **common)",
+    "RandomForestClassifier(numTrees=100, maxDepth=8, **common)",
+    "for d, it, st in product([4, 6], [50, 100], [0.05, 0.1]):",
+    "    GBTClassifier(maxDepth=d, maxIter=it, stepSize=st, **common)",
+    "",
+    "with mlflow.start_run(run_name=name, nested=True):",
+    "    mlflow.log_params(...); mlflow.log_metrics(...)",
+  ], 10);
+  grid(s, ["Modèle", "Rôle"], [
+    ["Règle de référence", "score = rv_15 / p95 sur 7 jours"],
+    ["Régression logistique", "linéaire, rapide, interprétable"],
+    ["Forêt aléatoire", "100 arbres, profondeur 8"],
+    ["GBT (champion)", "grille de 8 combinaisons"],
+    ["KMeans (secondaire)", "k ∈ [4, 10] par silhouette → anomalies"],
+  ], 0.6, 4.25, 6.5, [2.4, 4.1], { rowH: 0.42 });
   bullets(s, [
-    "Bien au-dessus du hasard (~0,05), à peine au-dessus d'une règle simple : la volatilité passée reste le meilleur prédicteur.",
-    "KMeans (k = 6, silhouette 0,726) : 1 % de minutes anormales.",
-  ], 8.0, 4.2, 4.7, 2.6, 14);
+    [{ text: "Découpage chronologique ", bold: true }, { text: "70 / 15 / 15 avec un trou de 15 min : le test est toujours dans le futur." }],
+    [{ text: "Déséquilibre : ", bold: true }, { text: "environ 3 % de chocs, compensés par weightCol." }],
+    [{ text: "Sélection : ", bold: true }, { text: "meilleur GBT sur la validation ; seuil d'alerte = meilleur F1 sur la validation." }],
+    [{ text: "MLflow : ", bold: true }, { text: "paramètres, métriques, courbes PR / ROC, variables, version Delta des features, commit Git." }],
+    [{ text: "Registre : ", bold: true }, { text: "vol_shock_classifier ; alias champion seulement si AUC-PR > règle ET > champion actuel ; le scoring charge @champion." }],
+  ], 7.5, 1.55, 5.2, 5.3, 14);
+  notes(s, "modeles");
+}
+
+// ================= 14. ML — résultats =================
+{
+  const s = content("4 · Apprentissage automatique", "4 · Apprentissage automatique", "Résultats sur le jeu de test");
+  s.addText("Choc = volatilité des 15 prochaines minutes > 95e centile des 7 jours précédents ; 25 597 minutes de test, dont 814 chocs (3,2 %).",
+    { x: 0.6, y: 1.42, w: 12.1, h: 0.4, fontSize: 14, color: MUTED, margin: 0, isTextBox: true });
+  grid(s, ["Modèle", "AUC-PR", "AUC-ROC", "F1", "Précision", "Rappel", "Alerte ≥ 5 min"], [
+    ["Règle de référence", "0,189", "0,845", "0,285", "0,235", "0,361", "52 %"],
+    ["Régression logistique", "0,174", "0,834", "0,282", "0,271", "0,295", "57 %"],
+    ["Forêt aléatoire", "0,248", "0,848", "0,279", "0,216", "0,396", "63 %"],
+    ["GBT retenu — champion", "0,193", "0,828", "0,246", "0,228", "0,267", "45 %"],
+    ["GBT sans les variables or (ablation)", "0,204", "0,848", "0,247", "0,256", "0,238", "46 %"],
+  ], 0.6, 1.95, 12.1, [4.0, 1.3, 1.3, 1.2, 1.4, 1.3, 1.6], { hl: 3, rowH: 0.44, align: ["left", "right", "right", "right", "right", "right", "right"] });
+  card(s, 0.6, 4.85, 3.9, 2.0, "Pourquoi l'AUC-PR", "Avec 3 % de chocs, l'AUC-ROC flatte tout modèle ; l'AUC-PR mesure la qualité des alertes (hasard ≈ 0,03).", { tag: "Métriques" });
+  card(s, 4.7, 4.85, 3.9, 2.0, "Matrice de confusion", "217 chocs détectés, 597 manqués ; 736 fausses alertes pour 24 097 minutes calmes bien classées.", { tag: "Champion" });
+  card(s, 8.8, 4.85, 3.9, 2.0, "Constat honnête", "À peine au-dessus de la règle : la volatilité passée prédit le mieux. Ablation or : −0,011. KMeans : k = 6.", { tag: "Lecture" });
   notes(s, "ml");
 }
 
@@ -420,8 +545,8 @@ zooms.forEach(([key, title, comps], idx) => {
   const out = path.join(OUTDIR, "soutenance_cryptopulse.pptx");
   await pres.writeFile({ fileName: out });
   await applyTheme(out, THEME);
-  const order = ["cover", "plan", "probleme", "overview", "z1", "z2", "z3", "z4", "z5", "z6", "lambda", "qualite", "gold", "ml", "airflow", "superset", "grafana", "gouvernance", "demarche", "difficultes", "conclusion"];
-  const titles = ["Couverture", "Plan de la présentation", "Problématique", "Vue d'ensemble de l'architecture", "Zoom 1/6 — Sources", "Zoom 2/6 — Ingestion", "Zoom 3/6 — Stockage et traitement", "Zoom 4/6 — Analyse", "Zoom 5/6 — Restitution", "Zoom 6/6 — Préoccupations transverses", "Architecture Lambda et médaillon", "Qualité : Great Expectations", "Gold, cube et vues Trino", "Apprentissage automatique", "Orchestration Airflow", "Superset", "Grafana et application web", "Gouvernance", "Démarche", "Difficultés et limites", "Conclusion"];
+  const order = ["cover", "plan", "probleme", "overview", "z1", "z2", "z3", "z4", "z5", "z6", "ing1", "ing2", "ing3", "lambda", "qualite", "gold", "sparkml", "modeles", "ml", "airflow", "superset", "grafana", "gouvernance", "demarche", "difficultes", "conclusion"];
+  const titles = ["Couverture", "Plan de la présentation", "Problématique", "Vue d'ensemble de l'architecture", "Zoom 1/6 — Sources", "Zoom 2/6 — Ingestion", "Zoom 3/6 — Stockage et traitement", "Zoom 4/6 — Analyse", "Zoom 5/6 — Restitution", "Zoom 6/6 — Préoccupations transverses", "Ingestion : push, pull et EtLT", "CDC Debezium", "Fiabilité de l'ingestion", "Architecture Lambda et médaillon", "Qualité : Great Expectations", "Gold, cube et vues Trino", "Spark ML : transformers et estimators", "Modèles, protocole et MLflow", "Résultats du modèle", "Orchestration Airflow", "Superset", "Grafana et application web", "Gouvernance", "Démarche", "Difficultés et limites", "Conclusion"];
   const words = order.reduce((n, k) => n + T[k].notes.split(/\s+/).length, 0);
   let md = `# CryptoPulse — script de la soutenance\n\n` +
     `Texte à dire pour chacune des ${order.length} diapositives de \`soutenance_cryptopulse.pptx\` (le même texte est dans les notes de l'orateur de chaque diapositive). ` +

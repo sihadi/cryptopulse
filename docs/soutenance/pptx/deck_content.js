@@ -15,7 +15,7 @@ Nous allons d'abord vous présenter le plan, puis la problématique, l'architect
 
 D'abord le contexte et la question métier. Ensuite l'architecture : une vue d'ensemble, puis un zoom sur chaque couche et chaque composant, pour que vous voyiez le rôle précis de chaque technologie.
 
-Nous détaillerons ensuite le traitement des données, avec l'architecture Lambda, le médaillon Delta et le contrôle qualité ; puis le modèle d'apprentissage automatique et ses résultats. Viendront l'orchestration et la restitution, la gouvernance, puis notre démarche, les difficultés rencontrées et la conclusion. Nous terminerons par la démonstration.`,
+Nous détaillerons ensuite l'ingestion, à la lumière du chapitre 2 du cours : modes push et pull, approche EtLT, capture des changements avec Debezium et garanties de livraison ; puis le traitement, avec l'architecture Lambda, le médaillon Delta et le contrôle qualité. Viendra le modèle d'apprentissage automatique : le fonctionnement de Spark ML, les modèles comparés, le suivi MLflow et les métriques. Viendront l'orchestration et la restitution, la gouvernance, puis notre démarche, les difficultés rencontrées et la conclusion. Nous terminerons par la démonstration.`,
   },
   probleme: {
     speaker: "Aya",
@@ -117,13 +117,53 @@ Le cube Spark SQL permet l'analyse multidimensionnelle.
 
 La réconciliation fonctionne : pour le 18 décembre, plus de trois cent quatre-vingt-dix minutes ont été comparées sur le bitcoin et l'ether, avec une erreur moyenne sur le prix de clôture de quatre-vingt-un centimes pour le bitcoin. Les vues Trino exposent ces résultats à Superset.`,
   },
+  ing1: {
+    speaker: "Youssef",
+    notes: `Revenons sur l'ingestion, en suivant le chapitre 2 du cours.
+
+Nous utilisons les deux modes de déclenchement. En push, les plateformes nous envoient chaque transaction par WebSocket, reçue par notre service ws-gateway, et PostgreSQL pousse ses changements par son journal, que Debezium suit. En pull, NiFi interroge les API REST : l'or spot toutes les trente secondes, l'open interest toutes les dix secondes, le sentiment toutes les heures. Les archives de la veille sont téléchargées chaque nuit avec un contrôle SHA-256, et un service de secours interroge les API REST toutes les une à deux secondes si un WebSocket tombe : on dégrade la latence plutôt que de perdre le flux.
+
+Notre approche est EtLT. Le petit t, avant le chargement, met chaque message dans une enveloppe commune et chiffre les données personnelles des clients avant même Bronze. Le L charge tout en brut dans Bronze, en ajout seul, ce qui permet de tout rejouer. Le grand T est fait ensuite par Spark : typage, dédoublonnage et qualité en Silver, puis agrégats, indicateurs et VaR en Gold.`,
+  },
+  ing2: {
+    speaker: "Youssef",
+    notes: `Pour les données clients, nous avons choisi la capture des changements par le journal, avec Debezium.
+
+Voici l'extrait réel de notre configuration. Le plugin pgoutput est natif de PostgreSQL ; le préfixe cdc donne les topics cdc.public.clients, orders et positions ; et le mode de snapshot initial copie d'abord les cinquante mille clients, avec des événements de type r, avant de suivre le journal avec des insertions, mises à jour et suppressions.
+
+Pourquoi ce choix ? Une extraction incrémentale par colonne ne verrait pas les positions supprimées, et la VaR d'un client compterait des positions fantômes. Les triggers alourdiraient chaque écriture. Le journal, lui, voit tout, avec quelques secondes de latence et une charge très faible. La position de lecture est mémorisée dans les offsets de Kafka Connect, et aucun mot de passe n'apparaît dans le fichier versionné.`,
+  },
+  ing3: {
+    speaker: "Youssef",
+    notes: `Que se passe-t-il quand une panne survient en plein flux ? Chaque étape a sa garantie.
+
+Le producteur Kafka de ws-gateway utilise acks égal all et l'idempotence : ses nouvelles tentatives ne créent pas de doublon. Debezium reprend à sa dernière position, au moins une fois. Spark garde ses offsets dans un checkpoint sur S3 et ne les valide qu'après le commit Delta, avec une taille de lot bornée à cinquante mille messages pour ne pas saturer la mémoire après une longue coupure.
+
+Enfin, Silver dédoublonne et fait un MERGE sur l'identifiant d'événement, avec un watermark de dix minutes sur l'heure de l'événement. C'est la formule du cours : au moins une fois, plus un récepteur idempotent, donne un effet exactement une fois. Les lignes invalides partent en quarantaine, qui joue le rôle de file des messages en erreur : rien n'est perdu, et rien n'entre en silence.`,
+  },
+  sparkml: {
+    speaker: "Youssef",
+    notes: `Le modèle est construit avec Spark ML, qui repose sur deux notions.
+
+Un transformer prend un DataFrame et en rend un autre, en ajoutant des colonnes, sans rien apprendre : c'est le cas du VectorAssembler. Un estimator, lui, apprend : sa méthode fit renvoie un modèle, qui est à son tour un transformer. L'Imputer apprend les médianes, le StandardScaler la moyenne et l'écart-type, et les classifieurs apprennent leurs paramètres.
+
+Un pipeline enchaîne ces étapes. Voici notre code réel : imputation par la médiane, indexation du symbole et de la classe d'actif, assemblage des vingt-cinq variables en un vecteur, puis standardisation. Point important : ce pipeline est ajusté sur le jeu d'entraînement seulement, ce qui évite toute fuite d'information vers la validation et le test. Le modèle obtenu est réutilisé tel quel par le scoring en streaming.`,
+  },
+  modeles: {
+    speaker: "Youssef",
+    notes: `Nous comparons quatre approches. Une règle de référence, qui rapporte la volatilité récente à son 95e centile sur sept jours ; une régression logistique ; une forêt aléatoire de cent arbres ; et un gradient boosting, dont nous testons huit combinaisons de profondeur, d'itérations et de pas d'apprentissage. Un KMeans sert en complément à détecter les minutes anormales.
+
+Le protocole respecte le temps : découpage chronologique 70, 15, 15, avec un trou de quinze minutes, pour que le test soit toujours dans le futur. Comme il n'y a qu'environ 3 % de chocs, chaque ligne reçoit un poids. Le meilleur gradient boosting et le seuil d'alerte sont choisis sur la validation.
+
+Tout est suivi dans MLflow : paramètres, métriques, courbes, liste des variables, version Delta des données et commit Git. Le modèle est enregistré sous le nom vol_shock_classifier, et ne reçoit l'alias champion que s'il bat à la fois la règle et le champion actuel ; c'est ce champion que charge le scoring.`,
+  },
   ml: {
     speaker: "Youssef",
-    notes: `Le modèle prédit un choc de volatilité à quinze minutes. Le label vaut un si la volatilité des quinze minutes suivantes dépasse le quatre-vingt-quinzième centile des sept jours précédents. Nous utilisons vingt-cinq variables, toutes calculées sur le passé uniquement, ce qu'un test vérifie.
+    notes: `Voici les résultats sur le jeu de test : environ vingt-cinq mille six cents minutes, dont huit cent quatorze chocs, soit 3,2 %.
 
-Comme les chocs sont rares, la métrique principale est l'AUC-PR. Le gradient boosting retenu, sélectionné sur la validation, obtient 0,193 sur le test, contre 0,189 pour une règle simple. Le modèle fait donc bien mieux que le hasard, autour de 0,05, mais à peine mieux qu'une règle : la volatilité passée reste le meilleur prédicteur, ce qui est cohérent avec la littérature.
+Avec si peu de chocs, l'AUC-ROC flatte tous les modèles, autour de 0,83 à 0,85. La métrique principale est donc l'AUC-PR, qui mesure la qualité des alertes ; le hasard vaut environ 0,03. Le gradient boosting retenu obtient 0,193, contre 0,189 pour la règle de référence. La forêt aléatoire fait mieux sur le test, à 0,248, mais elle a été moins bonne sur la validation, qui seule sert à choisir.
 
-L'ablation montre que les variables liées à l'or n'améliorent pas la prédiction sur notre historique : c'est un résultat négatif, mais mesuré honnêtement.`,
+Au seuil choisi, le champion détecte 217 chocs, en manque 597, et émet 736 fausses alertes. Notre constat est donc honnête : le modèle fait bien mieux que le hasard, mais à peine mieux qu'une règle simple, car la volatilité passée reste le meilleur prédicteur. L'ablation montre que les variables liées à l'or n'apportent rien sur notre historique : moins 0,011 d'AUC-PR.`,
   },
   airflow: {
     speaker: "Youssef",
