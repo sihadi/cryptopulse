@@ -18,13 +18,50 @@ Prérequis : WSL2 (Ubuntu) ou Linux, Docker Desktop / Docker Engine avec **au mo
 
 ```bash
 make env      # crée .env depuis .env.example — remplacez ensuite toutes les valeurs change-me
-make job-deps airflow-deps   # une seule fois : paquets Python des jobs et d'Airflow, dans des volumes Docker
+make job-deps airflow-deps mlflow-deps   # une seule fois : paquets Python des jobs, d'Airflow et du serveur MLflow
 make up       # construit les images et démarre core + ml + orchestration + bi, attend qu'ils soient sains
 make status   # tous les services doivent être OK
 ```
 
 Autres commandes : `make versions` (versions réellement exécutées), `make test` (ruff + tests unitaires),
 `make itest -k smoke` (tests d'intégration), `make down`, `make clean` (supprime aussi les volumes).
+
+### Premier lancement sur une machine neuve
+
+`make up` démarre une plateforme vide : les tables, le modèle et les tableaux de bord se remplissent avec les
+étapes suivantes, à lancer dans l'ordre depuis la racine du dépôt (terminal WSL2 ou Linux).
+
+```bash
+# 0. Outils côté hôte (scripts de téléchargement, de déploiement NiFi et de contrôle)
+pip install requests websockets pyyaml
+
+# 1. Socle (20 à 40 min au premier lancement : construction des images)
+make env                                  # puis remplacer les valeurs change-me de .env
+make job-deps airflow-deps mlflow-deps
+make up && make status
+
+# 2. Temps réel : flux NiFi (or spot, sentiment, open interest) et requêtes Spark Structured Streaming
+make nifi-flows
+make stream                               # Bronze, Silver, scoring (le scoring attend un modèle champion, étape 4)
+
+# 3. Historique (batch layer) : archives Binance / Dukascopy, puis chaîne batch jour par jour
+make backfill MONTHS=1
+make bronze-batch
+for d in $(seq 14 -1 1); do make batch-day DAY=$(date -u -d "-$d day" +%F); done
+make views                                # vues Trino utilisées par Superset et l'application
+
+# 4. Modèle : features, entraînement des 4 modèles + ablation or (MLflow), promotion champion, KMeans
+make features && make train && make anomalies
+
+# 5. Gouvernance (profil gov, environ 4 Go de mémoire en plus : arrêter Spark si besoin)
+make up-all
+#   dans http://localhost:8585 : Settings > Bots > ingestion-bot, copier le jeton dans OPENMETADATA_JWT_TOKEN (.env)
+make om-ingest
+```
+
+Les 4 tableaux de bord Superset sont importés automatiquement au démarrage de Superset, et Grafana est
+provisionné en code : ils affichent les données dès que les étapes 2 à 4 ont tourné. L'application web est sur
+`http://localhost:8090`. Ensuite, le DAG Airflow `cryptopulse_end_to_end` enchaîne chaque nuit les étapes 3 et 4.
 
 ### Conseils Windows / WSL2
 
