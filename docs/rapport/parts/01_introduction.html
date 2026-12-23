@@ -1,0 +1,97 @@
+<h1>Introduction générale</h1>
+
+<h2>Contexte</h2>
+<p>Les marchés des crypto-actifs présentent trois caractéristiques qui en font un terrain idéal pour un projet Big Data. Ils fonctionnent <b>24 heures sur 24, 7 jours sur 7</b>, sans clôture ni séance d'ouverture. Ils produisent des <b>volumes considérables</b> : à elles seules, les transactions au comptant du bitcoin, de l'ether et du solana sur Binance représentent des centaines de messages par seconde, auxquels s'ajoutent le carnet d'ordres, les prix de référence des contrats à terme, les liquidations et les données de la blockchain. Enfin, leurs données sont <b>publiques et accessibles en temps réel</b> par WebSocket, ce qui permet de travailler sur des flux réels plutôt que sur des jeux de données figés.</p>
+<p>Ces marchés sont aussi sujets à des <b>chocs de volatilité</b> soudains. Une baisse rapide déclenche la liquidation forcée des positions à effet de levier, ces liquidations accentuent la baisse, et le mouvement s'auto-alimente en quelques minutes. Pour un courtier ou une plateforme d'investissement, anticiper ces épisodes ne serait-ce que de quelques minutes permet d'alerter les clients exposés, d'ajuster les marges ou de réduire le risque.</p>
+<p>L'or occupe une place particulière dans cette étude. Valeur refuge traditionnelle, il est aujourd'hui négocié sur les mêmes plateformes que le bitcoin, sous la forme d'un jeton adossé à de l'or physique (PAXG) et d'un contrat perpétuel (XAUUSDT). Il devient donc possible de comparer en temps réel le « vieil » actif refuge et celui que certains présentent comme un « or numérique », et de tester si les mouvements de l'or aident à prévoir ceux des crypto-actifs.</p>
+
+<h2>Problématique</h2>
+<p>Le cahier des charges formule une question métier unique, qui guide toutes les décisions techniques du projet :</p>
+<div class="box v"><b>Question métier</b><p>« Quels actifs (crypto ou or) vont subir un choc de volatilité dans les 15 prochaines minutes, et quels clients y sont trop exposés ? »</p></div>
+<p>Y répondre suppose de résoudre plusieurs problèmes Big Data à la fois :</p>
+<ul>
+<li><b>Volume et vélocité</b> : collecter sans perte plusieurs flux continus hétérogènes (WebSocket, REST, CDC) et des années d'archives ;</li>
+<li><b>Variété</b> : unifier des formats différents (JSON de trois plateformes, fichiers CSV compressés, fichiers binaires LZMA de Dukascopy, journal de réplication PostgreSQL) ;</li>
+<li><b>Véracité</b> : détecter et isoler les données invalides avant qu'elles ne faussent les indicateurs et le modèle ;</li>
+<li><b>Latence et exactitude</b> : disposer d'une vue en quasi temps réel <i>et</i> d'une vue historique exacte, ce qui conduit à l'architecture Lambda ;</li>
+<li><b>Valeur</b> : transformer ces données en prédictions, en indicateurs de risque client et en tableaux de bord exploitables ;</li>
+<li><b>Conformité</b> : traiter des données clients personnelles dans le respect du RGPD, y compris le droit à l'effacement.</li>
+</ul>
+
+<h2>Objectifs du projet</h2>
+<p>Le projet vise à livrer, dans un dépôt Git qui démarre avec une seule commande sur un ordinateur portable de 16 Go, une plateforme qui :</p>
+<ol>
+<li>ingère en continu des données de marché crypto et or, ainsi que des archives historiques ;</li>
+<li>les stocke en Delta Lake sur un stockage S3, selon un médaillon Bronze / Silver / Gold ;</li>
+<li>contrôle leur qualité avec Great Expectations à l'entrée de Silver ;</li>
+<li>suit une architecture Lambda dont les couches speed et batch sont réconciliées dans Gold ;</li>
+<li>expose un cube Spark SQL et des vues SQL via Trino ;</li>
+<li>entraîne un modèle Spark ML de prédiction du choc de volatilité à 15 minutes, suivi dans MLflow ;</li>
+<li>orchestre l'ensemble dans Airflow ;</li>
+<li>restitue les résultats dans Superset (vision métier) et Grafana (temps réel) ;</li>
+<li>assure gouvernance, sécurité et conformité RGPD ;</li>
+<li>garantit une traçabilité complète, de l'exigence au code, au test et au commit, et de chaque ligne à sa source.</li>
+</ol>
+
+<h2>Organisation du rapport</h2>
+<p>Le <b>chapitre 2</b> présente le cahier des charges, la méthode de travail par phases et l'organisation du trinôme. Le <b>chapitre 3</b> décrit l'architecture globale et justifie le choix de l'architecture Lambda et du lakehouse. Le <b>chapitre 4</b> détaille chacune des technologies de la pile, couche par couche, des sources à la restitution. Le <b>chapitre 5</b> présente les sources de données et les contrats de données. Le <b>chapitre 6</b> retrace la réalisation des dix phases avec leurs critères d'acceptation et leurs résultats. Le <b>chapitre 7</b> est consacré au modèle d'apprentissage automatique et à ses résultats, le <b>chapitre 8</b> à la restitution, le <b>chapitre 9</b> à la gouvernance, à la sécurité et au RGPD. Le <b>chapitre 10</b> expose les difficultés rencontrées et les décisions prises, avant une conclusion qui ouvre sur les perspectives.</p>
+
+<h1>Cahier des charges et méthode de travail</h1>
+
+<h2>Exigences du cahier des charges</h2>
+<p>Le cahier des charges définit vingt exigences, identifiées de EX-01 à EX-20. Chacune est reliée, dans le fichier <code>TRACEABILITY.md</code> du dépôt, aux fichiers qui la mettent en œuvre, au test qui la vérifie, à son statut et au commit correspondant. Le tableau suivant les regroupe par domaine.</p>
+<table>
+<thead><tr><th style="width:12%">ID</th><th style="width:45%">Exigence</th><th>Mise en œuvre principale</th></tr></thead>
+<tbody>
+<tr><td>EX-01, 02</td><td>Ingestion en flux, au moins une source flux ou CDC</td><td>ws-gateway, NiFi, Debezium, simulateur d'ordres</td></tr>
+<tr><td>EX-03, 04, 05</td><td>Lakehouse Delta, médaillon, Bronze brut sans perte</td><td><code>bronze_stream</code>, <code>bronze_batch</code>, SeaweedFS</td></tr>
+<tr><td>EX-06</td><td>Great Expectations à l'entrée de Silver</td><td><code>cryptopulse/quality.py</code>, 11 suites</td></tr>
+<tr><td>EX-07, 08, 09</td><td>Gold métier, Lambda et réconciliation, cube Spark SQL</td><td><code>gold_*</code>, <code>gold_reconcile</code>, <code>cube.py</code></td></tr>
+<tr><td>EX-10, 12, 20</td><td>Modèle Spark ML, suivi MLflow, traçabilité des modèles</td><td><code>ml/</code>, <code>scoring_stream</code></td></tr>
+<tr><td>EX-11</td><td>DAG Airflow de toute la chaîne</td><td><code>airflow/dags/</code></td></tr>
+<tr><td>EX-13, 14</td><td>Dashboard métier Superset, monitoring temps réel Grafana</td><td><code>superset/</code>, <code>grafana/</code>, <code>prometheus/</code></td></tr>
+<tr><td>EX-15, 16, 17</td><td>Catalogue de métadonnées, sécurité, RGPD</td><td><code>governance/</code>, <code>security/</code>, <code>privacy.py</code></td></tr>
+<tr><td>EX-18, 19</td><td>Docker Compose et README, traçabilité ligne à ligne</td><td><code>docker-compose.yml</code>, colonnes techniques</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Regroupement des vingt exigences du cahier des charges</div>
+
+<h2>Règles de travail</h2>
+<p>Le cahier des charges impose des règles de travail strictes, que nous avons respectées tout au long du projet :</p>
+<ul>
+<li><b>Travail par phases</b> : une phase correspond à une branche Git <code>phase-N-nom</code> et à un commit par tâche, au format <code>[EX-xx] verbe + objet</code>.</li>
+<li><b>Une seule implémentation de la logique métier</b> : tout calcul vit dans <code>cryptopulse/transforms/</code> sous forme de fonctions pures <code>DataFrame → DataFrame</code>, appelées à la fois par les jobs streaming et batch. C'est la condition d'une architecture Lambda cohérente.</li>
+<li><b>Aucun secret dans Git</b> : tout passe par un fichier <code>.env</code> ignoré ; un <code>.env.example</code> fournit des valeurs factices.</li>
+<li><b>Tout est testable</b> : tests unitaires sur Spark local, tests d'intégration contre la plateforme démarrée.</li>
+<li><b>Aucune donnée de marché inventée</b> : seules les données clients sont synthétiques (bibliothèque Faker).</li>
+<li><b>Questions ouvertes documentées</b> : toute ambiguïté est consignée dans <code>OPEN_QUESTIONS.md</code> avec l'option choisie ; 55 décisions y sont tracées (Q-01 à Q-55).</li>
+<li><b>Validation humaine à chaque phase</b> : la phase suivante ne commence qu'après la validation écrite d'un membre du trinôme, consignée dans <code>VALIDATIONS.md</code>.</li>
+</ul>
+
+<h2>Démarche par phases</h2>
+<p>Le projet est découpé en dix phases, de P0 (socle technique) à P9 (livrables). Chaque phase a des critères d'acceptation exprimés sous forme de commandes à faire passer. La figure suivante les présente avec leurs réalisateurs.</p>
+<figure><img src="schemas/phases_final.svg" alt="Phases du projet"></figure>
+<div class="cap fig">Les dix phases du projet et leurs réalisateurs</div>
+<p>Cette démarche présente deux avantages. Elle garantit d'abord que chaque couche repose sur une couche déjà vérifiée : on ne construit pas Silver tant que Bronze ne prouve pas qu'il ne perd aucun message. Elle produit ensuite, au fil de l'eau, les preuves nécessaires au rapport : sorties de tests, mesures et décisions sont consignées au moment où elles sont obtenues.</p>
+
+<h2>Organisation du trinôme</h2>
+<p>Le projet a été réalisé par un trinôme. La répartition des phases, consignée dans <code>docs/contributions.md</code>, est cohérente avec l'historique Git : chaque commit d'une phase réalisée à plusieurs porte les lignes <code>Co-authored-by</code> des autres membres.</p>
+<table>
+<thead><tr><th style="width:24%">Phase</th><th>Contenu</th><th style="width:28%">Réalisée par</th></tr></thead>
+<tbody>
+<tr><td>P0 Socle</td><td>Compose, versions épinglées, réglages Spark 4, tests de fumée</td><td>Aya, Youssef, Jihane</td></tr>
+<tr><td>P1 Sources</td><td>Test des sources, ws-gateway, NiFi, Debezium et simulateur</td><td>Aya, Youssef</td></tr>
+<tr><td>P2 Bronze</td><td>Bronze streaming et batch, téléchargement des archives, décodeur .bi5</td><td>Aya</td></tr>
+<tr><td>P3 Silver + qualité</td><td>Transformations Silver, suites Great Expectations, quarantaine</td><td>Aya, Youssef</td></tr>
+<tr><td>P4 Gold + Lambda</td><td>OHLCV, indicateurs, cross-asset, VaR, réconciliation, cube</td><td>Aya, Youssef, Jihane</td></tr>
+<tr><td>P5 ML</td><td>Features, quatre modèles, KMeans, MLflow, scoring streaming</td><td>Aya, Youssef</td></tr>
+<tr><td>P6 Orchestration</td><td>Trois DAG Airflow, OpenLineage</td><td>Aya, Youssef</td></tr>
+<tr><td>P7 Restitution</td><td>Trino, Superset, Grafana, Prometheus, application web</td><td>Aya, Youssef, Jihane</td></tr>
+<tr><td>P8 Gouvernance</td><td>OpenMetadata, RGPD, sécurité</td><td>Jihane</td></tr>
+<tr><td>P9 Livrables</td><td>README, documentation, rapport, soutenance, démonstration</td><td>Aya, Youssef, Jihane</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Répartition des phases au sein du trinôme</div>
+
+<h2>Outillage de développement</h2>
+<p>Le dépôt est public sur GitHub (<code>sihadi/cryptopulse</code>). Le code Python est vérifié par <b>ruff</b> (lignes de 120 caractères au plus) et testé par <b>pytest</b> : 27 fichiers de tests unitaires (dont une partie s'exécute sur une session Spark locale) et 9 fichiers de tests d'intégration exécutés contre la plateforme démarrée. Un conteneur <code>dev</code> (profil <code>tools</code>) fournit un environnement identique à celui des jobs Spark pour exécuter ces tests. Un test dédié (<code>test_versions_pinned.py</code>) vérifie qu'aucune image n'utilise le tag <code>latest</code> et que les versions correspondent au cahier des charges.</p>

@@ -1,0 +1,94 @@
+<h1>Pile technologique détaillée</h1>
+<p>Ce chapitre décrit chacune des technologies de la plateforme, couche par couche : son rôle, son principe de fonctionnement, la façon dont nous l'utilisons dans CryptoPulse et la raison de ce choix. La règle de sélection du cahier des charges est la <b>dernière version stable compatible avec les autres</b>, et non la plus récente à tout prix : par exemple, Spark 4.3 existe mais Delta Lake ne le supporte pas encore, d'où Spark 4.2.1.</p>
+
+<h2>Versions épinglées</h2>
+<table>
+<thead><tr><th style="width:18%">Couche</th><th style="width:26%">Outil</th><th style="width:14%">Version</th><th>Image ou artefact</th></tr></thead>
+<tbody>
+<tr><td>Traitement</td><td>Apache Spark</td><td>4.2.1</td><td><code>apache/spark:4.2.1</code> (Scala 2.13, Java 17, Python 3)</td></tr>
+<tr><td>Lakehouse</td><td>Delta Lake</td><td>4.4.1</td><td><code>io.delta:delta-spark_4.2_2.13:4.4.1</code></td></tr>
+<tr><td>Bus d'événements</td><td>Apache Kafka (KRaft)</td><td>4.4.0</td><td><code>apache/kafka:4.4.0</code></td></tr>
+<tr><td>Schémas</td><td>Confluent Schema Registry</td><td>8.1.0</td><td><code>confluentinc/cp-schema-registry:8.1.0</code></td></tr>
+<tr><td>CDC</td><td>Kafka Connect + Debezium</td><td>3.7</td><td><code>quay.io/debezium/connect:3.7</code></td></tr>
+<tr><td>Polling REST</td><td>Apache NiFi</td><td>2.13.0</td><td><code>apache/nifi:2.13.0</code></td></tr>
+<tr><td>Collecte WebSocket</td><td>ws-gateway (maison)</td><td>Python 3.12</td><td><code>websockets</code>, <code>confluent-kafka</code>, <code>prometheus-client</code></td></tr>
+<tr><td>Base relationnelle</td><td>PostgreSQL</td><td>17</td><td><code>postgres:17</code> (<code>wal_level=logical</code>)</td></tr>
+<tr><td>Stockage objet</td><td>SeaweedFS</td><td>4.48</td><td><code>chrislusf/seaweedfs:4.48</code> (mode <code>server -s3</code>)</td></tr>
+<tr><td>Catalogue de tables</td><td>Hive Metastore</td><td>4.2.0</td><td>standalone, backend PostgreSQL</td></tr>
+<tr><td>SQL de restitution</td><td>Trino</td><td>484</td><td><code>trinodb/trino:484</code>, connecteur <code>delta_lake</code></td></tr>
+<tr><td>Qualité</td><td>Great Expectations</td><td>1.25.0</td><td><code>great-expectations==1.25.0</code></td></tr>
+<tr><td>Apprentissage</td><td>Spark ML + MLflow</td><td>3.18.0</td><td><code>mlflow==3.18.0</code> (Postgres + S3)</td></tr>
+<tr><td>Orchestration</td><td>Apache Airflow</td><td>3.4.0</td><td><code>apache/airflow:3.4.0</code>, LocalExecutor</td></tr>
+<tr><td>BI</td><td>Apache Superset</td><td>6.1.0</td><td><code>apache/superset:6.1.0</code> + pilote <code>trino</code></td></tr>
+<tr><td>Supervision</td><td>Grafana / Prometheus</td><td>13.3.2 / 3.15.1</td><td>+ Pushgateway 1.11.5, Kafka Exporter 1.12.0</td></tr>
+<tr><td>Catalogue, lignage</td><td>OpenMetadata / OpenLineage</td><td>2.1 / 1.55.0</td><td><code>openlineage-spark_2.13:1.55.0</code></td></tr>
+<tr><td>Application web</td><td>FastAPI + Uvicorn</td><td>0.168 / 0.58</td><td><code>cryptopulse/webapp:0.1.0</code></td></tr>
+</tbody>
+</table>
+<div class="cap tab">Versions épinglées de la pile (aucun tag <code>latest</code>)</div>
+
+<h2>Sources et ingestion</h2>
+<p>L'ingestion fait entrer dans la plateforme trois familles de données : des <b>flux push</b> (WebSocket), des <b>données à interroger</b> périodiquement (API REST) et des <b>changements d'une base relationnelle</b> (CDC). Toutes convergent vers Kafka, dans la même enveloppe JSON.</p>
+
+<div class="tech"><div class="hd"><span class="nm">WebSocket et ws-gateway</span><span class="ver">Python 3.12</span><span class="role">Collecte temps réel</span></div>
+<dl>
+<dt>Principe</dt><dd>Le protocole WebSocket ouvre une connexion TCP persistante et bidirectionnelle : après une poignée de main HTTP, le serveur <i>pousse</i> chaque message dès qu'il existe, sans que le client ait à le redemander. C'est le mode de diffusion des plateformes d'échange pour les transactions et le carnet d'ordres.</dd>
+<dt>Dans le projet</dt><dd>Le service <code>ws-gateway</code> ouvre une coroutine <code>asyncio</code> par plateforme (Binance spot, Binance futures, Coinbase, Kraken, mempool.space). Chaque coroutine gère la reconnexion avec un délai exponentiel (1 s à 30 s), le ping/pong, l'abonnement aux canaux, puis convertit chaque message dans l'enveloppe commune et le publie dans Kafka avec <code>acks=all</code> et l'idempotence du producteur activée (aucun doublon ni perte en cas de nouvel essai). Il expose sur <code>:8000/metrics</code> les compteurs <code>events_total</code>, <code>ws_reconnects_total</code> et l'âge du dernier événement par source.</dd>
+<dt>Repli REST</dt><dd>Pour chaque source, une variante REST en interrogation toutes les 1 à 2 s est prévue (<code>ingestion/rest_fallback</code>), activable par source avec <code>USE_REST_FALLBACK=true</code> si une WebSocket est bloquée.</dd>
+<dt>Pourquoi</dt><dd>Un service Python dédié est plus léger et plus maîtrisable qu'un connecteur générique pour des protocoles propres à chaque plateforme (formats d'abonnement, champs, symboles différents).</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Apache NiFi</span><span class="ver">2.13.0</span><span class="role">Interrogation d'API REST</span></div>
+<dl>
+<dt>Principe</dt><dd>NiFi est un outil de flux de données visuel, issu de la NSA puis de la fondation Apache. Un flux est un graphe de <i>processeurs</i> reliés par des files d'attente ; chaque donnée circule sous forme de <i>FlowFile</i> (contenu + attributs), avec traçabilité complète de son parcours (provenance) et contrôle de la pression en aval.</dd>
+<dt>Dans le projet</dt><dd>Trois chaînes <code>InvokeHTTP → JoltTransformJSON → PublishKafka</code> : l'open interest des contrats Binance toutes les 10 s, l'or et l'argent spot de gold-api toutes les 30 s, l'indice Fear &amp; Greed toutes les heures. La transformation Jolt construit l'enveloppe commune. Le flux est exporté en JSON dans <code>nifi/flows/rest_polling.json</code> et versionné dans Git (NiFi Registry étant déprécié).</dd>
+<dt>Pourquoi</dt><dd>NiFi est l'outil de référence pour l'ingestion par interrogation planifiée : planification, nouvelles tentatives, files persistantes et supervision sont fournies sans code.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Kafka Connect et Debezium</span><span class="ver">3.7</span><span class="role">Capture des changements (CDC)</span></div>
+<dl>
+<dt>Principe</dt><dd>Debezium lit le <b>journal de réplication</b> (WAL) de PostgreSQL via le décodage logique (<code>pgoutput</code>) et publie chaque insertion, mise à jour ou suppression comme un événement Kafka contenant l'état avant et après. Il fonctionne comme un connecteur de Kafka Connect, le cadre d'intégration de Kafka qui gère la distribution, les offsets et les reprises.</dd>
+<dt>Dans le projet</dt><dd>Le connecteur <code>connect/debezium-clients.json</code> capture les tables <code>clients</code>, <code>orders</code> et <code>positions</code> de la base <code>cryptopulse_invest</code> vers les topics <code>cdc.public.*</code>, avec un instantané initial. Les identifiants de connexion sont injectés depuis l'environnement, jamais écrits dans Git. Un simulateur (<code>order_simulator</code>) crée 50 000 clients synthétiques avec Faker, puis passe environ 20 ordres par seconde <b>au dernier prix réel de Binance</b>.</dd>
+<dt>Pourquoi</dt><dd>Le CDC capture les changements sans modifier l'application source ni l'interroger en boucle, avec une latence de l'ordre de la seconde et sans perte, puisque le journal est la source de vérité de la base.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Apache Kafka</span><span class="ver">4.4.0 · KRaft</span><span class="role">Bus d'événements</span></div>
+<dl>
+<dt>Principe</dt><dd>Kafka est un journal distribué, partitionné et répliqué. Les producteurs ajoutent des messages à la fin de <i>topics</i> découpés en <i>partitions</i> ; chaque message reçoit un <i>offset</i> croissant. Les consommateurs lisent à leur rythme et mémorisent leur position, ce qui découple totalement producteurs et consommateurs et permet de relire le passé. Depuis la version 4.0, Kafka fonctionne uniquement en mode <b>KRaft</b> : les métadonnées sont gérées par un quorum Raft interne, sans ZooKeeper.</dd>
+<dt>Dans le projet</dt><dd>Un broker unique, topics à 3 partitions et 7 jours de rétention, clé de message = symbole (tous les événements d'un même actif restent ordonnés dans une partition). Topics <code>raw.crypto.trades</code>, <code>raw.crypto.book</code>, <code>raw.crypto.funding</code>, <code>raw.crypto.liquidations</code>, <code>raw.crypto.oi</code>, <code>raw.onchain.btc</code>, <code>raw.gold.perp</code>, <code>raw.gold.token</code>, <code>raw.gold.spot</code>, <code>raw.sentiment</code> et <code>cdc.public.*</code>.</dd>
+<dt>Pourquoi</dt><dd>Kafka absorbe les rafales (une cascade de liquidations multiplie le débit), tolère l'arrêt temporaire des consommateurs (Spark peut s'arrêter des heures et rattraper ensuite) et sert plusieurs consommateurs indépendants (Bronze, serving-sink).</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Schema Registry</span><span class="ver">8.1.0</span><span class="role">Contrat des messages</span></div>
+<dl>
+<dt>Principe</dt><dd>Le registre conserve les versions successives du schéma de chaque topic et vérifie la compatibilité d'un nouveau schéma avec les précédents, de sorte qu'un producteur ne puisse pas casser les consommateurs.</dd>
+<dt>Dans le projet</dt><dd>Le registre est déployé et sa version est contrôlée par <code>make versions</code>. L'enveloppe commune (<code>event_id</code>, <code>source</code>, <code>source_type</code>, <code>asset_class</code>, <code>symbol</code>, <code>event_type</code>, <code>event_ts</code>, <code>ingest_ts</code>, <code>payload</code>) est aujourd'hui définie et testée dans le code partagé (<code>cryptopulse/envelope.py</code>, <code>test_envelope.py</code>), et le registre est disponible pour les producteurs qui en ont besoin. Le message brut de la source est conservé intact dans <code>payload</code>.</dd>
+</dl></div>
+
+<h2>Stockage</h2>
+
+<div class="tech"><div class="hd"><span class="nm">SeaweedFS</span><span class="ver">4.48</span><span class="role">Stockage objet compatible S3</span></div>
+<dl>
+<dt>Principe</dt><dd>SeaweedFS est un système de fichiers distribué inspiré de Haystack (Facebook) : un serveur <i>master</i> gère l'emplacement des volumes, des serveurs de volume stockent les objets, et une passerelle expose l'API S3 d'Amazon. Il est optimisé pour un très grand nombre de petits fichiers, cas typique d'un lakehouse alimenté en flux.</dd>
+<dt>Dans le projet</dt><dd>Lancé en mode <code>server -s3</code>, il héberge les buckets <code>bronze</code>, <code>silver</code>, <code>gold</code>, <code>ops</code>, <code>mlflow</code> et <code>checkpoints</code>, créés par le service <code>s3-init</code>. Des identités S3 distinctes (<code>ingest</code>, <code>etl</code>, <code>analyst</code>) ont des droits par bucket (gabarit <code>security/s3.json.tpl</code>). Spark y accède par le connecteur S3A de Hadoop (accès <i>path-style</i>, sans TLS sur le réseau interne).</dd>
+<dt>Pourquoi</dt><dd>MinIO, la solution habituelle, a vu son édition open source archivée en avril 2026 et ses images retirées de Docker Hub. SeaweedFS est une alternative libre (licence Apache 2.0), légère et activement maintenue.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Delta Lake</span><span class="ver">4.4.1</span><span class="role">Format de table transactionnel</span></div>
+<dl>
+<dt>Principe</dt><dd>Une table Delta est un ensemble de fichiers Parquet (stockage en colonnes compressé) accompagné d'un <b>journal de transactions</b> (<code>_delta_log</code>) : chaque écriture ajoute un fichier JSON qui liste les fichiers ajoutés et retirés. Ce journal apporte les transactions ACID sur un simple stockage objet, l'application du schéma, le <code>MERGE</code> (upsert), la suppression ligne à ligne et le <i>voyage dans le temps</i> (lecture d'une version passée).</dd>
+<dt>Dans le projet</dt><dd>Toutes les tables Bronze, Silver, Gold et Ops sont en Delta. Le <code>MERGE</code> sur <code>event_id</code> rend Silver idempotent (rejouer un lot ne crée pas de doublon) ; il sert aussi à la réconciliation Lambda et à l'effacement RGPD (<code>DELETE</code> puis <code>VACUUM</code>). La version Delta de <code>gold.features_vol_shock</code> utilisée pour l'entraînement est enregistrée dans MLflow, ce qui rend chaque modèle reproductible. Aucune fonctionnalité de table que Trino 484 ne sait pas lire n'est activée.</dd>
+<dt>Pourquoi</dt><dd>Un lac de fichiers Parquet seul n'offre ni transactions ni mise à jour : un job interrompu laisse des fichiers partiels, et un upsert impose de réécrire des partitions entières. Delta apporte ces garanties tout en restant ouvert et lisible par Spark et Trino.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Hive Metastore</span><span class="ver">4.2.0</span><span class="role">Catalogue de tables partagé</span></div>
+<dl>
+<dt>Principe</dt><dd>Le métastore Hive associe à chaque nom de table (<code>silver.trades</code>) son emplacement sur le stockage, son format et son schéma. Il est stocké dans une base relationnelle et interrogé par un protocole Thrift.</dd>
+<dt>Dans le projet</dt><dd>Spark et Trino partagent le même métastore (backend PostgreSQL) : une table créée par un job Spark est immédiatement visible dans Trino, donc dans Superset. Le client Hive intégré à Spark 4.2 (2.3.10) étant incompatible avec un serveur 4.x, nous chargeons un client 4.1.0 (<code>spark.sql.hive.metastore.version=4.1.0</code>), décision documentée en Q-05.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">PostgreSQL</span><span class="ver">17</span><span class="role">Base transactionnelle et de service</span></div>
+<dl>
+<dt>Dans le projet</dt><dd>Une seule instance, plusieurs bases : la base clients simulée (source du CDC, <code>wal_level=logical</code>), le coffre de clés <code>vault.client_keys</code>, la table des demandes RGPD, les métastores de Hive, d'Airflow, de MLflow et de Superset, et les tables <code>serving.*</code> (24 h glissantes) lues par Grafana et l'application web.</dd>
+<dt>Pourquoi</dt><dd>Version 17, la plus récente supportée par Airflow 3. Elle fournit la réplication logique nécessaire à Debezium.</dd>
+</dl></div>

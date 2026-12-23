@@ -23,6 +23,10 @@ IMAGE_KEYS = {
     "seaweedfs": "seaweedfs_image",
     "s3-init": "seaweedfs_image",
     "trino": "trino_image",
+    "grafana": "grafana_image",
+    "prometheus": "prometheus_image",
+    "pushgateway": "pushgateway_image",
+    "kafka-exporter": "kafka_exporter_image",
 }
 
 

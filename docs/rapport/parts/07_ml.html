@@ -1,0 +1,71 @@
+<h1>Modèle de prédiction du choc de volatilité</h1>
+
+<h2>Formulation du problème</h2>
+<p>La question métier est traduite en un problème de <b>classification binaire</b>, posé pour chaque couple (symbole, minute <i>t</i>) :</p>
+<div class="box v"><b>Définition du label</b><p><code>label = 1</code> si la volatilité réalisée sur les 15 minutes suivantes, <i>]t, t+15]</i> — écart-type des log-rendements d'une minute — dépasse le 95<sup>e</sup> centile de cette même mesure calculé sur les 7 jours précédents <i>[t−7 j, t]</i>, pour ce symbole ; <code>label = 0</code> sinon.</p></div>
+<p>Cette définition a trois propriétés utiles. Elle est <b>relative à chaque actif</b> : un mouvement de 0,3 % est un choc pour l'or mais pas pour le solana. Elle est <b>adaptative</b> : le seuil suit le régime de volatilité de la semaine. Elle produit par construction une classe positive <b>rare</b> (de l'ordre de 5 % des minutes), d'où le choix de l'AUC-PR comme métrique principale : l'AUC-ROC est trompeusement élevée quand les négatifs sont très majoritaires.</p>
+
+<h2>Variables explicatives</h2>
+<p>Les 25 variables sont toutes calculées sur des <b>fenêtres passées uniquement</b>, par le même code (<code>ml/features.py</code>) à l'entraînement et lors du scoring en flux. Le test <code>test_no_label_leakage.py</code> vérifie qu'aucune variable ne dépend de données postérieures à <i>t</i>.</p>
+<table>
+<thead><tr><th style="width:20%">Famille</th><th style="width:38%">Variables</th><th>Intuition</th></tr></thead>
+<tbody>
+<tr><td>Rendements</td><td><code>ret_1</code>, <code>ret_5</code>, <code>ret_15</code>, <code>ret_60</code></td><td>un mouvement récent fort précède souvent un mouvement fort</td></tr>
+<tr><td>Volatilité</td><td><code>rv_5</code>, <code>rv_15</code>, <code>rv_60</code>, <code>atr_pct</code>, <code>rv_ratio_15_60</code>, <code>range_pct</code>, <code>vol_ratio_p95</code></td><td>la volatilité est persistante (effet de grappe)</td></tr>
+<tr><td>Momentum</td><td><code>rsi_14</code>, <code>macd_pct</code>, <code>macd_signal_pct</code>, <code>bb_pctb</code></td><td>excès d'achat ou de vente, sortie des bandes</td></tr>
+<tr><td>Microstructure</td><td><code>vol_rel_60</code>, <code>trades_rel_60</code>, <code>taker_buy_ratio</code>, <code>vwap_dev</code></td><td>afflux de volume et déséquilibre acheteurs / vendeurs</td></tr>
+<tr><td>Contexte</td><td><code>hour_utc</code>, <code>day_of_week</code>, <code>symbol</code>, <code>asset_class</code></td><td>saisonnalité intrajournalière, ouverture des marchés américains</td></tr>
+<tr><td><b>Crypto × or</b></td><td><code>xau_ret_15</code>, <code>xau_rv_15</code>, <code>btc_xau_corr_24h</code>, <code>paxg_premium_vs_xauusdt</code></td><td>hypothèse du projet : les mouvements de l'or annoncent ceux des crypto</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Variables explicatives du modèle</div>
+
+<h2>Pipeline d'apprentissage</h2>
+<figure><img src="schemas/ml.svg" alt="Pipeline ML"></figure>
+<div class="cap fig">Chaîne d'apprentissage, de suivi et de scoring du modèle</div>
+<ul>
+<li><b>Découpage chronologique</b> 70 / 15 / 15 (entraînement, validation, test) avec un trou de 15 minutes entre les jeux, pour que la fenêtre future d'une minute d'entraînement ne chevauche pas le jeu suivant. Un découpage aléatoire aurait gonflé artificiellement les scores.</li>
+<li><b>Déséquilibre des classes</b> traité par une colonne de poids (<code>weightCol</code>) plutôt que par sous-échantillonnage, pour conserver toutes les données.</li>
+<li><b>Modèles comparés</b> : une règle de référence (alerte si la volatilité récente dépasse son propre seuil), une régression logistique, une forêt aléatoire et un GBT. Le GBT est réglé par <code>TrainValidationSplit</code> sur la grille du cahier des charges : profondeur {4, 6}, nombre d'arbres {50, 100}, pas {0,05 ; 0,1}, soit 8 combinaisons.</li>
+<li><b>Sélection sur la validation uniquement</b> ; le jeu de test ne sert qu'à la mesure finale (Q-40).</li>
+<li><b>Promotion</b> : alias <code>champion</code> si l'AUC-PR de test dépasse celle du champion en place <i>et</i> celle de la référence (<code>ml/promote.py</code>).</li>
+</ul>
+
+<h2>Résultats</h2>
+<table>
+<thead><tr><th>Modèle</th><th class="n">AUC-PR test</th><th>Commentaire</th></tr></thead>
+<tbody>
+<tr><td>Règle de référence</td><td class="n">0,189</td><td>seuil de volatilité récente</td></tr>
+<tr><td>Régression logistique</td><td class="n">0,174</td><td>meilleure en validation (0,340), mais ne généralise pas</td></tr>
+<tr><td>Forêt aléatoire</td><td class="n">0,248</td><td>meilleure sur le test, non retenue car sélection sur la validation</td></tr>
+<tr><td><b>GBT retenu</b> (profondeur 4, 50 arbres, pas 0,05)</td><td class="n"><b>0,193</b></td><td>promu <code>champion</code> : supérieur à la référence</td></tr>
+<tr><td>Meilleur GBT de la grille, mesuré sur le test</td><td class="n">0,227</td><td>pour information</td></tr>
+<tr><td>GBT <b>sans</b> les variables or (ablation)</td><td class="n">0,204</td><td>Δ = 0,193 − 0,204 = <b>−0,011</b></td></tr>
+</tbody>
+</table>
+<div class="cap tab">AUC-PR sur le jeu de test (run MLflow du 20/12/2026) ; un classement aléatoire obtiendrait la proportion de positifs, de l'ordre de 0,05</div>
+<div class="kpis">
+  <div class="kpi"><div class="v">0,193</div><div class="l">AUC-PR test du modèle <code>champion</code></div></div>
+  <div class="kpi"><div class="v">+0,004</div><div class="l">gain du GBT retenu sur la règle de référence</div></div>
+  <div class="kpi"><div class="v">−0,011</div><div class="l">apport des variables or (ablation)</div></div>
+  <div class="kpi"><div class="v">k = 6</div><div class="l">KMeans, silhouette 0,726, 1 % de minutes anormales</div></div>
+</div>
+
+<h3>Interprétation</h3>
+<p>Le modèle fait nettement mieux que le hasard, mais à peine mieux qu'une règle simple fondée sur la volatilité récente. Ce résultat est cohérent avec la littérature financière : la volatilité est très persistante, et la volatilité passée en est le meilleur prédicteur ; les autres variables apportent peu d'information supplémentaire à un horizon de 15 minutes.</p>
+<p>Le fort écart entre validation et test (0,340 contre 0,174 pour la régression logistique) suggère un <b>changement de régime</b> entre les périodes : la fin de l'historique, qui forme le jeu de test, coïncide avec une forte baisse du bitcoin (visible dans le tableau de bord <i>Marchés crypto et or</i>). Un modèle appris sur une période calme se transpose mal à une période agitée.</p>
+
+<h3>Ablation de l'or : l'argument clé</h3>
+<p>Le cahier des charges demande de mesurer l'apport des variables liées à l'or en réentraînant le même GBT sans elles. Résultat : <b>les variables or n'améliorent pas la prédiction</b> sur l'historique disponible (Δ AUC-PR = −0,011, dans l'ordre de grandeur du bruit). Nous ne pouvons donc pas conclure que l'or annonce les chocs des crypto-actifs à 15 minutes. Trois limites invitent à la prudence :</p>
+<ul>
+<li>l'historique est <b>court</b> : novembre 2026 et quelques jours de décembre ; le 1<sup>er</sup> au 17 décembre manquent dans les archives chargées ;</li>
+<li>le contrat perpétuel <b>XAUUSDT est récent</b> (janvier 2026) et peu liquide comparé au bitcoin ;</li>
+<li>l'or spot <b>ne cote pas le week-end</b>, alors que les crypto-actifs si : près de 30 % des minutes n'ont pas de variable or informative.</li>
+</ul>
+<p>Le tableau de bord <i>Or numérique ?</i> prolonge cette analyse de façon descriptive (corrélation glissante sur 24 h, primes du PAXG et du XAUUSDT, comparaison en base 100).</p>
+
+<h2>Détection d'anomalies</h2>
+<p>Un modèle secondaire non supervisé, <code>KMeans</code>, regroupe les minutes selon leur rendement sur 5 minutes, leur volume et leur nombre de transactions relatifs, et la prime entre plateformes. Le nombre de groupes est choisi entre 4 et 10 par l'indice de silhouette (k = 6, silhouette 0,726). Une minute est déclarée anormale si sa distance au centre de son groupe dépasse le 99<sup>e</sup> centile : 1,00 % des minutes. Les anomalies sont écrites dans <code>gold.anomalies</code> et comptées dans le cube.</p>
+
+<h2>Scoring en production et suivi</h2>
+<p><code>scoring_stream</code> charge le modèle <code>@champion</code> au démarrage et prédit chaque minute close de chaque série, en écrivant la probabilité, le niveau d'alerte (vert sous 0,4, orange jusqu'à 0,7, rouge au-delà), la version du modèle et l'identifiant du run MLflow (exigence EX-20). La vue <code>v_model_performance</code> confronte ensuite chaque prédiction au résultat observé 15 minutes plus tard. Sur les 286 prédictions évaluées au moment de la rédaction : 197 calmes confirmés, 55 fausses alertes, 34 dont l'horizon de 15 minutes n'était pas atteint, et aucun choc annoncé qui se soit produit. Ces chiffres, sur une période courte, confirment que le modèle doit encore être amélioré avant tout usage réel.</p>

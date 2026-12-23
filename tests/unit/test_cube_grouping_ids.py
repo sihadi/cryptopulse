@@ -25,6 +25,13 @@ def gold_tables(spark_local):
     (spark_local.createDataFrame([("BTCUSDT", M0, 5000.0, 0.0)],
                                  "symbol string, minute timestamp, long_liq_usd double, short_liq_usd double")
      .write.mode("overwrite").saveAsTable("gold.liquidations_1m"))
+    (spark_local.createDataFrame([("BTCUSDT", "binance", M0, "rouge"),
+                                  ("BTCUSDT", "binance", M0 + timedelta(minutes=1), "orange")],
+                                 "symbol string, exchange string, minute timestamp, alert_level string")
+     .write.mode("overwrite").saveAsTable("gold.predictions_vol_shock"))
+    (spark_local.createDataFrame([("BTCUSDT", M0, True), ("BTCUSDT", M0 + timedelta(minutes=1), True),
+                                  ("PAXGUSDT", M0, False)], "symbol string, minute timestamp, is_anomaly boolean")
+     .write.mode("overwrite").saveAsTable("gold.anomalies"))
     yield
     spark_local.sql("DROP DATABASE gold CASCADE")
 
@@ -36,6 +43,7 @@ def test_cube_has_all_grouping_sets_and_totals(spark_local, gold_tables):
     total = cube.where("grouping_id = 15").first()
     assert total.asset_class is None and total.symbol is None and total.market_session is None
     assert total.quote_volume_usd == 9000.0 and total.trades == 90 and total.liq_usd == 5000.0
+    assert total.shock_alerts == 1 and total.anomalies == 2
     detail = cube.where("grouping_id = 0 AND symbol = 'BTCUSDT'").first()
     assert detail.market_session == "Europe" and detail.return_pct == pytest.approx(100 * (1.01 ** 3 - 1))
     by_class = {r.asset_class: r.quote_volume_usd for r in cube.where("grouping_id = 7").collect()}

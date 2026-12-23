@@ -29,6 +29,7 @@ from pyspark.sql import DataFrame
 from cryptopulse import vault
 from cryptopulse.config import checkpoint_location, get_spark, layer_location, table_location
 from cryptopulse.delta_io import merge_insert_only
+from cryptopulse.metrics import exposition, push
 from cryptopulse.quality import DQ_RESULTS_SCHEMA, QUARANTINE_SCHEMA, validate
 from cryptopulse.supervision import start_watchdog
 from cryptopulse.transforms import silver as S
@@ -107,8 +108,11 @@ def process_tables(spark, frames: list[tuple[str, DataFrame]], run_id: str, quer
             df.unpersist()
 
 
-def _write_dq(spark, rows: list, query: str, batch_id: int) -> None:
+def _write_dq(spark, rows: list, query: str, batch_id: int, bad: int) -> None:
     if rows:
+        checked = sum({r[1]: r[6] for r in rows}.values())  # même effectif pour chaque règle d'une table
+        push("silver-quality", exposition({"silver_rows_checked": checked, "silver_quarantine_ratio":
+                                           bad / checked if checked else 0}, {"query": query}), query)
         _append(spark.createDataFrame(rows, DQ_RESULTS_SCHEMA), DQ_RESULTS, query, batch_id)
 
 
@@ -129,7 +133,7 @@ def market_writer(run_id: str, mode: str = "all"):
                                      None if mode == "quarantine" else write_market,
                                      quarantine=mode != "merge")
             if mode != "merge":
-                _write_dq(spark, dq, query, batch_id)
+                _write_dq(spark, dq, query, batch_id, bad)
             print(f"[silver_stream] {'quarantine' if mode == 'quarantine' else 'market'} batch={batch_id} "
                   f"types={sorted(types)} quarantaine={bad}", flush=True)
         finally:
@@ -157,7 +161,7 @@ def cdc_writer(run_id: str):
             frames += [(table, fn(batch, secret, run_id))
                        for table, fn in (("orders", S.orders), ("positions", S.positions)) if table in tables]
             dq, bad = process_tables(spark, frames, run_id, CDC_QUERY, batch_id, write_entity)
-            _write_dq(spark, dq, CDC_QUERY, batch_id)
+            _write_dq(spark, dq, CDC_QUERY, batch_id, bad)
             print(f"[silver_stream] cdc batch={batch_id} tables={sorted(tables)} quarantaine={bad}", flush=True)
         finally:
             batch.unpersist()

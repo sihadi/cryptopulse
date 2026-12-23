@@ -1,0 +1,451 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CryptoPulse — Soutenance</title>
+<style>
+@page { size: 1280px 720px; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: "Segoe UI", Arial, sans-serif; color: #1b1f2a; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.slide { width: 1280px; height: 720px; position: relative; overflow: hidden; break-after: page; padding: 56px 72px 48px; display: flex; flex-direction: column; background: #fff; }
+.slide:last-child { break-after: auto; }
+.slide::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 10px; background: linear-gradient(180deg, #2a1f6b, #257de0); }
+.slide h2 { font-size: 34px; font-weight: 800; color: #14183a; margin: 0 0 6px; letter-spacing: -.01em; }
+.slide .kick { font-size: 13px; letter-spacing: .2em; text-transform: uppercase; color: #6c4ce0; font-weight: 700; margin-bottom: 6px; }
+.slide .lead { font-size: 18px; color: #4b5570; margin: 0 0 22px; max-width: 1050px; line-height: 1.4; }
+.foot { position: absolute; left: 72px; right: 48px; bottom: 18px; display: flex; justify-content: space-between; font-size: 12px; color: #8a93a8; }
+ul.b { margin: 0; padding-left: 22px; font-size: 20px; line-height: 1.5; }
+ul.b li { margin-bottom: 8px; }
+ul.b li::marker { color: #6c4ce0; }
+b.k { color: #2a1f6b; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; flex: 1; min-height: 0; }
+.cols3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; }
+.card { border: 1px solid #e3e6ef; border-radius: 14px; padding: 18px 20px; background: #fafbff; }
+.card h3 { margin: 0 0 8px; font-size: 19px; color: #14183a; }
+.card p { margin: 0; font-size: 15.5px; line-height: 1.45; color: #4b5570; }
+.card .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 99px; background: #ece8fd; color: #4b2fc7; margin-bottom: 8px; }
+.fig { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+.fig img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.shot { border-radius: 10px; box-shadow: 0 6px 24px rgba(20,24,58,.18); border: 1px solid #e3e6ef; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 14px; }
+.kpi { border-radius: 14px; padding: 16px 18px; background: linear-gradient(150deg, #14183a, #2a1f6b); color: #fff; }
+.kpi .v { font-size: 34px; font-weight: 800; color: #c9f24b; }
+.kpi .l { font-size: 14px; opacity: .9; margin-top: 2px; line-height: 1.35; }
+table { border-collapse: collapse; width: 100%; font-size: 16px; }
+th { text-align: left; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #6b7389; border-bottom: 2px solid #14183a; padding: 7px 10px; }
+td { border-bottom: 1px solid #e3e6ef; padding: 7px 10px; }
+tr.hl td { background: #f1fbe0; font-weight: 700; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 99px; font-size: 13px; font-weight: 700; }
+.ok { background: #d9f7ec; color: #007a5e; } .todo { background: #eceef3; color: #5b6475; } .wip { background: #fff1d6; color: #9a6400; }
+.quote { border-left: 4px solid #c9f24b; padding: 6px 0 6px 18px; font-size: 22px; font-style: italic; color: #14183a; max-width: 980px; }
+
+/* Couverture et fin */
+.cover { background: linear-gradient(150deg, #14183a 0%, #2a1f6b 55%, #257de0 100%); color: #fff; padding: 56px 80px; }
+.cover::before { display: none; }
+.cover .school { display: flex; align-items: center; gap: 18px; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; opacity: .95; }
+.cover .school img { width: 150px; background: #fff; border-radius: 8px; padding: 8px 12px; }
+.cover .kind { margin-top: 70px; font-size: 15px; letter-spacing: .22em; text-transform: uppercase; color: #c9f24b; font-weight: 700; }
+.cover h1 { font-size: 84px; font-weight: 800; margin: 10px 0 8px; line-height: 1; }
+.cover .sub { font-size: 24px; font-weight: 300; max-width: 760px; line-height: 1.35; }
+.cover .meta { margin-top: auto; display: flex; gap: 90px; font-size: 16px; line-height: 1.5; }
+.cover .meta b { display: block; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #c9f24b; margin-bottom: 4px; }
+.cover .glogo { position: absolute; right: 90px; top: 190px; width: 130px; }
+.cover .rings { position: absolute; right: -170px; top: 150px; width: 720px; opacity: .15; }
+.cover .foot { color: rgba(255,255,255,.6); }
+
+/* Plan */
+.plan { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 40px; margin-top: 10px; }
+.plan .it { display: flex; gap: 18px; align-items: flex-start; padding: 12px 0; border-bottom: 1px solid #e3e6ef; }
+.plan .n { flex: none; width: 46px; height: 46px; border-radius: 12px; background: linear-gradient(150deg, #2a1f6b, #257de0); color: #c9f24b; font-weight: 800; font-size: 22px; display: flex; align-items: center; justify-content: center; }
+.plan .t { font-size: 20px; font-weight: 700; color: #14183a; }
+.plan .d { font-size: 15px; color: #6b7389; margin-top: 3px; }
+/* Zoom sur l'architecture */
+.zwrap { display: grid; grid-template-columns: 560px 1fr; gap: 30px; flex: 1; min-height: 0; }
+.zcol { position: relative; min-height: 0; }
+.zoom { position: absolute; left: 0; top: 0; overflow: hidden; border: 1px solid #e3e6ef; border-radius: 14px; background: #fff; }
+.zoom img { position: absolute; max-width: none; }
+.mini { position: absolute; width: 190px; height: 131px; border: 1px solid #e3e6ef; border-radius: 8px; background: #fff; overflow: visible; }
+.mini span { position: absolute; left: 0; top: 136px; font-size: 11px; color: #8a93a8; white-space: nowrap; }
+.mini img { width: 100%; display: block; opacity: .55; }
+.mini .hl { position: absolute; border: 2.5px solid #6c4ce0; background: rgba(108,76,224,.12); border-radius: 3px; }
+.comps { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
+.comp { border-left: 4px solid #6c4ce0; background: #fafbff; border-radius: 0 10px 10px 0; padding: 9px 14px; }
+.comp .h { font-size: 17px; font-weight: 800; color: #14183a; }
+.comp .h small { font-weight: 600; color: #6c4ce0; font-size: 13px; margin-left: 6px; }
+.comp .r { font-size: 14px; color: #4b5570; line-height: 1.4; margin-top: 2px; }
+.zwrap.wide { grid-template-columns: 1fr; grid-template-rows: 250px 1fr; gap: 18px; }
+.zwrap.wide .comps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 22px; align-content: start; }
+.comps.dense .comp { padding: 6px 12px; } .comps.dense .comp .r { font-size: 13px; } .comps.dense .comp .h { font-size: 15.5px; }
+</style>
+</head>
+<body>
+
+<!-- 1. Couverture -->
+<section class="slide cover">
+  <div class="school"><img src="../rapport/images/logo_emsi.png" alt="EMSI"><span>École Marocaine des Sciences de l'Ingénieur<br>Filière 5IAD · Processus décisionnel en Big Data</span></div>
+  <img class="glogo" src="../../webapp/static/logo.svg" alt="">
+  <svg class="rings" viewBox="0 0 200 200"><g fill="none" stroke="#c9f24b" stroke-width="1"><circle cx="100" cy="100" r="30"/><circle cx="100" cy="100" r="50"/><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="90"/></g></svg>
+  <div class="kind">Soutenance de projet</div>
+  <h1>CryptoPulse</h1>
+  <div class="sub">Plateforme décisionnelle Big Data de bout en bout pour les marchés crypto et l'or</div>
+  <div class="meta">
+    <div><b>Réalisé par</b>Aya Sihadi<br>Youssef Abdelmounim<br>Jihane Tahrane</div>
+    <div><b>Encadré par</b>Pr. Lamiaa Karim</div>
+    <div><b>Année universitaire</b>2026 – 2027</div>
+  </div>
+</section>
+
+<!-- Plan -->
+<section class="slide">
+  <div class="kick">Plan</div>
+  <h2>Plan de la présentation</h2>
+  <div class="plan">
+    <div class="it"><div class="n">1</div><div><div class="t">Contexte et problématique</div><div class="d">marchés crypto et or, question métier</div></div></div>
+    <div class="it"><div class="n">2</div><div><div class="t">Architecture</div><div class="d">vue d'ensemble, puis zoom sur chaque couche et chaque composant</div></div></div>
+    <div class="it"><div class="n">3</div><div><div class="t">Traitement des données</div><div class="d">Lambda, médaillon Delta, qualité, tables Gold</div></div></div>
+    <div class="it"><div class="n">4</div><div><div class="t">Apprentissage automatique</div><div class="d">choc de volatilité à 15 min, résultats, ablation or</div></div></div>
+    <div class="it"><div class="n">5</div><div><div class="t">Orchestration et restitution</div><div class="d">Airflow, Superset, Grafana, application web</div></div></div>
+    <div class="it"><div class="n">6</div><div><div class="t">Gouvernance</div><div class="d">RGPD, sécurité, traçabilité</div></div></div>
+    <div class="it"><div class="n">7</div><div><div class="t">Démarche, difficultés, conclusion</div><div class="d">phases validées, limites, perspectives</div></div></div>
+    <div class="it"><div class="n">8</div><div><div class="t">Démonstration</div><div class="d">flux en direct, quarantaine, tableaux de bord</div></div></div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 2. Problématique -->
+<section class="slide">
+  <div class="kick">1 · Contexte</div>
+  <h2>Problématique</h2>
+  <p class="lead">Les crypto-actifs s'échangent 24 h/24 et subissent des chocs de volatilité brutaux, souvent amplifiés par des cascades de liquidations. L'or s'échange désormais sur les mêmes plateformes (jeton PAXG, perpétuel XAUUSDT).</p>
+  <div class="quote">« Quels actifs (crypto ou or) vont subir un choc de volatilité dans les 15 prochaines minutes, et quels clients y sont trop exposés ? »</div>
+  <div class="cols3" style="margin-top:34px">
+    <div class="card"><span class="tag">Temps réel</span><h3>Capter le marché</h3><p>Transactions, carnets, funding, liquidations et or, en continu, depuis 7 sources publiques.</p></div>
+    <div class="card"><span class="tag">Prédiction</span><h3>Anticiper le choc</h3><p>Un modèle qui estime, chaque minute, la probabilité d'un choc à 15 minutes.</p></div>
+    <div class="card"><span class="tag">Décision</span><h3>Protéger les clients</h3><p>Exposition et VaR par client, alertes et tableaux de bord pour agir.</p></div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- Vue d'ensemble -->
+<section class="slide" style="padding-bottom:36px">
+  <div class="kick">2 · Architecture</div>
+  <h2>Vue d'ensemble : cinq couches, quatre préoccupations transverses</h2>
+  <div class="fig"><img src="../rapport/schemas/architecture.svg" alt="Architecture"></div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">2 · Architecture — zoom 1/6</div>
+  <h2>Sources : des données de marché réelles</h2>
+  <p class="lead" style="margin-bottom:14px;max-width:820px">32/32 points d'accès vérifiés par <code>scripts/test_sources.py</code> ; un plan B REST existe pour chaque WebSocket.</p>
+  <div class="zwrap">
+    <div class="zcol"><div class="zoom" data-r="0 5 185 395"><img src="../rapport/schemas/architecture.svg" alt="Sources : des données de marché réelles"></div><div class="mini"><img src="../rapport/schemas/architecture.svg" alt=""><div class="hl" data-r="0 5 185 395"></div><span>position dans l'architecture</span></div></div>
+    <div class="comps dense">
+      <div class="comp"><div class="h">Binance spot et futures<small>WebSocket</small></div><div class="r">transactions, meilleur prix, mark price et funding, liquidations, or XAUUSDT et jeton PAXG ; topics <code>raw.crypto.*</code>, <code>raw.gold.*</code></div></div>
+      <div class="comp"><div class="h">Coinbase · Kraken<small>WebSocket</small></div><div class="r">transactions BTC, ETH, PAXG : comparer les prix entre plateformes (primes)</div></div>
+      <div class="comp"><div class="h">mempool.space<small>WebSocket</small></div><div class="r">blocs et frais du réseau bitcoin → <code>raw.onchain.btc</code></div></div>
+      <div class="comp"><div class="h">gold-api · alternative.me<small>REST</small></div><div class="r">or et argent spot (30 s), indice Fear &amp; Greed (1 h) → <code>raw.gold.spot</code>, <code>raw.sentiment</code></div></div>
+      <div class="comp"><div class="h">PostgreSQL clients<small>Faker</small></div><div class="r">50 000 clients, ~20 ordres/s au dernier prix réel Binance ; seule donnée synthétique</div></div>
+      <div class="comp"><div class="h">Archives historiques<small>fichiers</small></div><div class="r">data.binance.vision (trades, klines, funding) et Dukascopy (ticks d'or) pour la couche batch</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">2 · Architecture — zoom 2/6</div>
+  <h2>Ingestion : tout passe par Kafka</h2>
+  
+  <div class="zwrap">
+    <div class="zcol"><div class="zoom" data-r="180 5 215 395"><img src="../rapport/schemas/architecture.svg" alt="Ingestion : tout passe par Kafka"></div><div class="mini"><img src="../rapport/schemas/architecture.svg" alt=""><div class="hl" data-r="180 5 215 395"></div><span>position dans l'architecture</span></div></div>
+    <div class="comps dense">
+      <div class="comp"><div class="h">ws-gateway<small>Python 3.12</small></div><div class="r">une coroutine par plateforme, reconnexion 1 → 30 s, enveloppe JSON commune, production idempotente <code>acks=all</code>, métriques Prometheus</div></div>
+      <div class="comp"><div class="h">Apache NiFi<small>2.13</small></div><div class="r">polling REST sans code : <code>InvokeHTTP</code> → <code>JoltTransformJSON</code> → <code>PublishKafka</code> ; flux versionné en JSON dans Git</div></div>
+      <div class="comp"><div class="h">Debezium<small>3.7</small></div><div class="r">capture des changements PostgreSQL (<code>pgoutput</code>) : chaque insertion ou mise à jour client devient un événement <code>cdc.public.*</code></div></div>
+      <div class="comp"><div class="h">Apache Kafka<small>4.4 KRaft</small></div><div class="r">bus d'événements unique : 13 topics, 3 partitions, 7 jours de rétention, clé = symbole ; découple producteurs et consommateurs</div></div>
+      <div class="comp"><div class="h">Schema Registry<small>8.1</small></div><div class="r">référentiel des schémas de l'enveloppe (déployé)</div></div>
+      <div class="comp"><div class="h">download_history.py<small>8 workers</small></div><div class="r">téléchargement parallèle des archives, contrôle SHA-256, idempotent, manifeste</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">2 · Architecture — zoom 3/6</div>
+  <h2>Stockage et traitement : le lakehouse</h2>
+  
+  <div class="zwrap">
+    <div class="zcol"><div class="zoom" data-r="392 28 318 410"><img src="../rapport/schemas/architecture.svg" alt="Stockage et traitement : le lakehouse"></div><div class="mini"><img src="../rapport/schemas/architecture.svg" alt=""><div class="hl" data-r="392 28 318 410"></div><span>position dans l'architecture</span></div></div>
+    <div class="comps dense">
+      <div class="comp"><div class="h">SeaweedFS<small>4.48</small></div><div class="r">stockage objet compatible S3 (remplace MinIO, archivé) : buckets bronze, silver, gold, ops, mlflow, checkpoints</div></div>
+      <div class="comp"><div class="h">Delta Lake<small>4.4.1</small></div><div class="r">tables ACID sur S3 : MERGE, time travel, append exactement une fois avec les checkpoints Spark</div></div>
+      <div class="comp"><div class="h">Hive Metastore<small>4.2</small></div><div class="r">catalogue partagé : une table créée par Spark est lue telle quelle par Trino</div></div>
+      <div class="comp"><div class="h">Spark Structured Streaming<small>4.2.1</small></div><div class="r">couche speed : Bronze, Silver, Gold en micro-lots (5 à 30 s), <code>foreachBatch</code></div></div>
+      <div class="comp"><div class="h">Spark batch<small>4.2.1</small></div><div class="r">couche batch : mêmes fonctions <code>cryptopulse/transforms</code>, archives de J-1, réconciliation</div></div>
+      <div class="comp"><div class="h">Great Expectations<small>1.25</small></div><div class="r">règles par table Silver ; lignes en échec → <code>silver.quarantine</code></div></div>
+      <div class="comp"><div class="h">serving-sink · PostgreSQL 17<small>5 s</small></div><div class="r">dernier prix, primes, liquidations sur 24 h pour l'affichage en direct</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">2 · Architecture — zoom 4/6</div>
+  <h2>Analyse : SQL, cube et modèle</h2>
+  
+  <div class="zwrap">
+    <div class="zcol"><div class="zoom" data-r="705 55 160 280"><img src="../rapport/schemas/architecture.svg" alt="Analyse : SQL, cube et modèle"></div><div class="mini"><img src="../rapport/schemas/architecture.svg" alt=""><div class="hl" data-r="705 55 160 280"></div><span>position dans l'architecture</span></div></div>
+    <div class="comps">
+      <div class="comp"><div class="h">Cube Spark SQL<small>GROUPING_ID</small></div><div class="r"><code>CUBE(classe, symbole, plateforme, session)</code> par jour : 16 niveaux d'agrégation pour l'analyse multidimensionnelle</div></div>
+      <div class="comp"><div class="h">Trino<small>484</small></div><div class="r">moteur SQL fédéré : lit Gold via le métastore, expose les vues <code>v_btc_vs_gold</code>, <code>v_top_risky_clients</code>, <code>v_model_performance</code>…</div></div>
+      <div class="comp"><div class="h">Spark ML<small>4.2.1</small></div><div class="r">Imputer → StringIndexer → VectorAssembler → StandardScaler → GBT ; aussi régression logistique, forêt aléatoire, KMeans</div></div>
+      <div class="comp"><div class="h">MLflow<small>3.18</small></div><div class="r">suivi des expériences, registre de modèles par alias <code>@champion</code>, artefacts sur S3 ; chaque prédiction pointe vers son run</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">2 · Architecture — zoom 5/6</div>
+  <h2>Restitution : trois publics, trois outils</h2>
+  
+  <div class="zwrap">
+    <div class="zcol"><div class="zoom" data-r="850 55 150 275"><img src="../rapport/schemas/architecture.svg" alt="Restitution : trois publics, trois outils"></div><div class="mini"><img src="../rapport/schemas/architecture.svg" alt=""><div class="hl" data-r="850 55 150 275"></div><span>position dans l'architecture</span></div></div>
+    <div class="comps">
+      <div class="comp"><div class="h">Apache Superset<small>6.1</small></div><div class="r">BI métier sur Trino : Marchés crypto et or, Or numérique ?, Risque clients, Qualité du modèle — importés automatiquement</div></div>
+      <div class="comp"><div class="h">Grafana<small>13.3</small></div><div class="r">temps réel et exploitation : prix toutes les 5 s, prédictions, métriques techniques, 7 alertes ; entièrement provisionné en code</div></div>
+      <div class="comp"><div class="h">Application web<small>FastAPI</small></div><div class="r">vitrine du projet : marchés en direct, risque de choc, or et bitcoin, clients exposés, accès aux outils ; mode clair, sombre et mobile</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<section class="slide">
+  <div class="kick">2 · Architecture — zoom 6/6</div>
+  <h2>Les préoccupations transverses</h2>
+  
+  <div class="zwrap wide">
+    <div class="zcol"><div class="zoom" data-r="0 440 1000 240"><img src="../rapport/schemas/architecture.svg" alt="Les préoccupations transverses"></div><div class="mini"><img src="../rapport/schemas/architecture.svg" alt=""><div class="hl" data-r="0 440 1000 240"></div><span>position dans l'architecture</span></div></div>
+    <div class="comps">
+      <div class="comp"><div class="h">Orchestration — Airflow<small>3.4</small></div><div class="r">DAG quotidien de bout en bout (02:15 UTC), supervision des flux toutes les 10 min, rechargement de l'historique</div></div>
+      <div class="comp"><div class="h">Gouvernance et sécurité<small>OpenLineage 1.55</small></div><div class="r">lignage Spark et Airflow, pseudonyme HMAC, chiffrement AES-GCM par client ; OpenMetadata, règles Trino et identités S3 en phase 8</div></div>
+      <div class="comp"><div class="h">Observabilité — Prometheus<small>3.15</small></div><div class="r">métriques ws-gateway, serving-sink, retard Kafka (Kafka Exporter), jobs Spark et Airflow (Pushgateway) ; alertes dans Grafana</div></div>
+      <div class="comp"><div class="h">Infrastructure — Docker Compose<small>32 services</small></div><div class="r">versions épinglées, profils <code>core</code>, <code>bi</code>, <code>ml</code>, <code>orchestration</code>, <code>streaming</code>… ; secrets dans <code>.env</code>, hors Git</div></div>
+    </div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 5. Lambda + médaillon -->
+<section class="slide">
+  <div class="kick">3 · Traitement</div>
+  <h2>Architecture Lambda et médaillon Delta</h2>
+  <div class="cols">
+    <div class="fig"><img src="../rapport/schemas/lambda.svg" alt="Lambda"></div>
+    <ul class="b" style="font-size:18px">
+      <li><b class="k">Speed</b> : Spark 4.2 Structured Streaming, micro-lots de 5 à 30 s.</li>
+      <li><b class="k">Batch</b> : chaque nuit, les archives officielles de J-1 sont rejouées.</li>
+      <li><b class="k">Réconciliation</b> : comparaison minute par minute, puis le batch remplace le speed.</li>
+      <li><b class="k">Une seule logique</b> : <code>cryptopulse/transforms/</code>, appelée par les deux chemins (testé).</li>
+      <li><b class="k">Médaillon</b> : Bronze brut et sans perte → Silver typé et contrôlé → Gold métier, en Delta Lake sur SeaweedFS (S3).</li>
+    </ul>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 6. Qualité -->
+<section class="slide">
+  <div class="kick">3 · Qualité</div>
+  <h2>Great Expectations à l'entrée de Silver</h2>
+  <p class="lead">Une suite de règles par table Silver ; les lignes en échec partent en quarantaine avec leurs règles, rien n'est perdu.</p>
+  <div class="cols3">
+    <div class="card"><span class="tag">Transactions</span><h3>Plausibilité</h3><p>Prix et quantités &gt; 0, horodatage ≤ maintenant + 5 s, symbole et plateforme autorisés, saut de prix &lt; 20 %, <code>event_id</code> unique.</p></div>
+    <div class="card"><span class="tag">Or spot</span><h3>Bornes</h3><p>XAU entre 500 et 20 000 USD, XAG entre 5 et 500 USD, écart à la valeur précédente &lt; 5 %.</p></div>
+    <div class="card"><span class="tag">Clients</span><h3>Vie privée</h3><p>Pseudonyme hexadécimal de 64 caractères, aucune colonne nom / e-mail / téléphone / date de naissance.</p></div>
+  </div>
+  <ul class="b" style="margin-top:26px;font-size:18px">
+    <li><code>silver.quarantine</code> : ligne brute, règles en échec, version de la suite ; <code>ops.dq_results</code> : résultat par règle et par lot.</li>
+    <li>Démonstration : <code>make inject-bad-event</code> → la transaction au prix −1 arrive en quarantaine.</li>
+    <li>Le DAG échoue si plus de 5 % d'un lot batch part en quarantaine.</li>
+  </ul>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 7. Gold & cube -->
+<section class="slide">
+  <div class="kick">3 · Gold</div>
+  <h2>Tables métier, cube et vues Trino</h2>
+  <div class="cols">
+    <ul class="b" style="font-size:18px">
+      <li><b class="k">OHLCV 1 min</b> et <b class="k">indicateurs</b> : RSI, MACD, Bollinger, ATR, volatilités réalisées.</li>
+      <li><b class="k">Crypto × or</b> : ratio et corrélation BTC/or, primes PAXG et XAUUSDT, primes entre plateformes.</li>
+      <li><b class="k">Liquidations</b> : montants par minute, z-score, détection de cascade.</li>
+      <li><b class="k">Risque clients</b> : VaR 95 % à 1 jour par simulation historique, top 20.</li>
+      <li><b class="k">Cube</b> : <code>GROUP BY CUBE(classe, symbole, plateforme, session)</code> + <code>GROUPING_ID</code> (16 niveaux).</li>
+    </ul>
+    <div>
+      <div class="card" style="margin-bottom:16px"><h3>Réconciliation du 18/12</h3><p>393 / 393 / 339 minutes comparées pour BTC, ETH et PAXG ; erreur moyenne sur la clôture : 0,81 / 0,031 / 0,011 USD.</p></div>
+      <div class="card"><h3>Vues Trino</h3><p><code>v_btc_vs_gold</code>, <code>v_top_risky_clients</code>, <code>v_model_performance</code>, <code>v_reconciliation</code>… lues par Superset.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 8. ML -->
+<section class="slide">
+  <div class="kick">4 · Apprentissage automatique</div>
+  <h2>Prédire le choc de volatilité à 15 minutes</h2>
+  <p class="lead" style="margin-bottom:12px">Label : volatilité des 15 prochaines minutes &gt; 95<sup>e</sup> centile des 7 jours précédents. 25 variables, fenêtres passées uniquement. Pipeline Spark ML, suivi et registre MLflow.</p>
+  <div class="cols" style="grid-template-columns: 1.25fr 1fr">
+    <table>
+      <tr><th>Modèle</th><th class="num">AUC-PR test</th></tr>
+      <tr><td>Règle de référence</td><td class="num">0,189</td></tr>
+      <tr><td>Régression logistique</td><td class="num">0,174</td></tr>
+      <tr><td>Forêt aléatoire</td><td class="num">0,248</td></tr>
+      <tr class="hl"><td>GBT retenu (sélection sur la validation) — champion</td><td class="num">0,193</td></tr>
+      <tr><td>GBT sans les variables or (ablation)</td><td class="num">0,204</td></tr>
+    </table>
+    <ul class="b" style="font-size:17px">
+      <li>Bien au-dessus du hasard (~0,05), à peine au-dessus d'une règle simple : la volatilité passée reste le meilleur prédicteur.</li>
+      <li><b class="k">Ablation or</b> : Δ AUC-PR = −0,011, l'or n'aide pas sur l'historique disponible.</li>
+      <li>KMeans (k = 6, silhouette 0,726) : 1 % de minutes anormales.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 9. Orchestration -->
+<section class="slide">
+  <div class="kick">5 · Orchestration</div>
+  <h2>Airflow 3 : la chaîne quotidienne</h2>
+  <div class="fig" style="max-height:300px"><img src="../rapport/schemas/airflow.svg" alt="DAG Airflow"></div>
+  <ul class="b" style="font-size:18px;margin-top:14px">
+    <li><code>cryptopulse_end_to_end</code> à 02:15 UTC : sources → Bronze → Silver → Gold réconcilié → cube → ML (le dimanche) → contrôles ; succès sur le 20/12.</li>
+    <li><code>streaming_supervisor</code> toutes les 10 min ; <code>backfill_history</code> à la demande ; 3 essais, alerte de délai de 2 h.</li>
+    <li>Lignage OpenLineage émis par Spark et Airflow ; chaque job tracé dans <code>ops.pipeline_runs</code>.</li>
+  </ul>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 10. Superset -->
+<section class="slide">
+  <div class="kick">5 · Restitution métier</div>
+  <h2>Superset : 4 tableaux de bord sur Trino</h2>
+  <div class="cols" style="grid-template-columns: 1fr 1fr; gap: 24px">
+    <div class="fig"><img class="shot" src="../rapport/images/superset_marches.png" alt="Marchés crypto et or"></div>
+    <div class="fig"><img class="shot" src="../rapport/images/superset_risque.png" alt="Risque clients"></div>
+  </div>
+  <p style="font-size:16px;color:#4b5570;margin:12px 0 0">Marchés crypto et or · Or numérique ? · Risque clients · Qualité du modèle — importés automatiquement au démarrage.</p>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 11. Grafana + app -->
+<section class="slide">
+  <div class="kick">5 · Temps réel</div>
+  <h2>Grafana et l'application web</h2>
+  <div class="cols" style="gap: 24px">
+    <div class="fig"><img class="shot" src="../rapport/images/grafana_marches.png" alt="Grafana"></div>
+    <div class="fig"><img class="shot" src="../rapport/images/web_clair_direct.png" alt="Application web"></div>
+  </div>
+  <p style="font-size:16px;color:#4b5570;margin:12px 0 0">Grafana : prix toutes les 5 s, prédictions, 7 alertes (source muette, retard Kafka, quarantaine, choc probable…). Application : marchés en direct, risque, or, clients, accès aux outils.</p>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 12. Gouvernance -->
+<section class="slide">
+  <div class="kick">6 · Gouvernance</div>
+  <h2>RGPD, sécurité et traçabilité</h2>
+  <div class="cols">
+    <div class="fig"><img src="../rapport/schemas/rgpd.svg" alt="RGPD"></div>
+    <ul class="b" style="font-size:18px">
+      <li><b class="k">En place</b> : PII chiffrées AES-GCM par client dès Bronze, pseudonyme HMAC-SHA256, tranche d'âge, aucune PII en Silver / Gold.</li>
+      <li><b class="k">Traçabilité</b> : colonnes techniques ligne à ligne, lignage OpenLineage, chaque prédiction reliée à son run MLflow.</li>
+      <li><b class="k">Phase 8 <span class="pill todo">à faire</span></b> : OpenMetadata, effacement par destruction de clé, règles d'accès Trino, identités S3 par couche, rôles Superset.</li>
+    </ul>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 13. Démarche -->
+<section class="slide">
+  <div class="kick">7 · Méthode</div>
+  <h2>Démarche par phases, validées une à une</h2>
+  <div class="fig" style="max-height:230px"><img src="pptx/assets/phases.svg" alt="Phases"></div>
+  <div class="kpis">
+    <div class="kpi"><div class="v">32</div><div class="l">services Docker Compose, versions épinglées</div></div>
+    <div class="kpi"><div class="v">119</div><div class="l">tests unitaires réussis + tests d'intégration</div></div>
+    <div class="kpi"><div class="v">55</div><div class="l">décisions tracées dans OPEN_QUESTIONS.md</div></div>
+    <div class="kpi"><div class="v">20</div><div class="l">exigences suivies dans TRACEABILITY.md</div></div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 14. Difficultés -->
+<section class="slide">
+  <div class="kick">7 · Retour d'expérience</div>
+  <h2>Difficultés et limites</h2>
+  <div class="cols">
+    <div>
+      <div class="card" style="margin-bottom:14px"><h3>Un cluster sur un portable</h3><p>16 Go de RAM, 4 cœurs, données Docker sur disque USB : démarrage long, saturation mémoire. Réponses : une JVM par flux, micro-lots réglables, mode rattrapage, démarrage par vagues.</p></div>
+      <div class="card"><h3>Coupures de courant</h3><p>PostgreSQL bloqué 35 min au redémarrage → 42 s après réglage. Aucune donnée perdue grâce aux journaux Delta, checkpoints Spark et offsets Kafka.</p></div>
+    </div>
+    <div>
+      <div class="card" style="margin-bottom:14px"><h3>Erreur révélée par les tableaux</h3><p>Une liquidation de 17,9 M$ invraisemblable : un contrat BTCUSD_PERP vaut 100 USD. Corrigé à un seul endroit, partagé par tous les chemins.</p></div>
+      <div class="card"><h3>Limites</h3><p>Prédictions en retard de 12 à 21 min sur cette machine ; modèle proche de la règle simple ; phases 8 et 9 à terminer.</p></div>
+    </div>
+  </div>
+  <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
+</section>
+
+<!-- 15. Conclusion -->
+<section class="slide cover">
+  <div class="kind" style="margin-top:40px">Conclusion</div>
+  <h1 style="font-size:56px">Bilan et perspectives</h1>
+  <ul class="b" style="font-size:21px;max-width:900px;margin-top:20px;color:#fff">
+    <li>Une chaîne décisionnelle complète et reproductible : ingestion temps réel, lakehouse, Lambda, qualité, ML, orchestration, restitution.</li>
+    <li>Des choix justifiés et tracés, une logique métier unique pour le flux et le batch.</li>
+    <li>Suite : gouvernance OpenMetadata et RGPD, démonstration <code>make demo</code>, plus d'historique pour le modèle, déploiement sur une machine plus puissante.</li>
+  </ul>
+  <div class="meta"><div><b>Démonstration</b>Grafana · Superset · application web · quarantaine</div><div><b>Merci</b>Questions ?</div></div>
+</section>
+
+<script>
+(function () {
+  function place(box, img, r, fit) {
+    var x = r[0], y = r[1], w = r[2], h = r[3];
+    var W = box.clientWidth, H = box.clientHeight;
+    var k = Math.min(W / w, H / h);
+    var ox = (W - w * k) / 2, oy = (H - h * k) / 2;
+    img.style.width = (1000 * k) + "px";
+    img.style.left = (ox - x * k) + "px";
+    img.style.top = (oy - y * k) + "px";
+  }
+  document.querySelectorAll(".zcol").forEach(function (col) {
+    var z = col.querySelector(".zoom"), img = z.querySelector("img"), m = col.querySelector(".mini");
+    var r = z.dataset.r.split(" ").map(Number);
+    var W = col.clientWidth, H = col.clientHeight, MW = 190, MH = 131 + 18, G = 16;
+    // le zoom prend la plus grande taille possible aux proportions de la zone, la mini-carte à côté ou dessous
+    var kSide = Math.min((W - MW - G) / r[2], H / r[3]);
+    var kBelow = Math.min(W / r[2], (H - MH - G) / r[3]);
+    var side = kSide >= kBelow, k = Math.max(kSide, kBelow);
+    var zw = r[2] * k, zh = r[3] * k;
+    z.style.width = zw + "px"; z.style.height = zh + "px";
+    img.style.width = (1000 * k) + "px"; img.style.left = (-r[0] * k) + "px"; img.style.top = (-r[1] * k) + "px";
+    if (side) { m.style.left = (zw + G) + "px"; m.style.top = (zh - MH) + "px"; }
+    else { m.style.left = "0px"; m.style.top = (zh + G) + "px"; }
+  });
+  document.querySelectorAll(".mini .hl").forEach(function (h) {
+    var r = h.dataset.r.split(" ").map(Number), k = 190 / 1000;
+    h.style.left = r[0] * k + "px"; h.style.top = r[1] * k + "px";
+    h.style.width = r[2] * k + "px"; h.style.height = r[3] * k + "px";
+  });
+  var n = 0;
+  document.querySelectorAll(".slide").forEach(function (sl) {
+    n += 1; var pn = sl.querySelector(".pn"); if (pn) pn.textContent = n;
+  });
+})();
+</script>
+</body>
+</html>

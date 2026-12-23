@@ -1,0 +1,31 @@
+<h1>Pile technologique et sources de données</h1>
+<p>Ce chapitre présente les technologies de la plateforme et leur rôle dans CryptoPulse, puis les sources de données qu'elle ingère. La règle de sélection du cahier des charges est la <b>dernière version stable compatible avec les autres</b>, et non la plus récente à tout prix : par exemple, Spark 4.3 existe mais Delta Lake ne le supporte pas encore, d'où Spark 4.2.1.</p>
+
+<h2>Technologies et versions</h2>
+<table>
+<thead><tr><th style="width:15%">Couche</th><th style="width:27%">Technologie</th><th>Rôle dans CryptoPulse</th></tr></thead>
+<tbody>
+<tr><td><b>Ingestion</b></td><td>Apache Kafka 4.4.0 (KRaft)</td><td>journal distribué : 13 topics <code>raw.*</code> et <code>cdc.*</code>, 3 partitions, rétention 7 jours ; découple producteurs et traitements</td></tr>
+<tr><td></td><td>ws-gateway (Python 3.12)</td><td>service maison : une coroutine par plateforme WebSocket, reconnexion progressive, enveloppe commune, métriques Prometheus</td></tr>
+<tr><td></td><td>Apache NiFi 2.13.0</td><td>interrogation périodique des API REST (or spot, sentiment, open interest), flux versionné en JSON</td></tr>
+<tr><td></td><td>Kafka Connect + Debezium 3.7</td><td>capture des changements (CDC) de la base clients PostgreSQL par réplication logique</td></tr>
+<tr><td></td><td>Schema Registry 8.1.0</td><td>registre des schémas des messages</td></tr>
+<tr><td><b>Stockage</b></td><td>SeaweedFS 4.48</td><td>stockage objet compatible S3 : buckets <code>bronze</code>, <code>silver</code>, <code>gold</code>, <code>ops</code>, <code>mlflow</code>, <code>checkpoints</code></td></tr>
+<tr><td></td><td>Delta Lake 4.4.1</td><td>format de table transactionnel : ACID, <code>MERGE</code>, voyage dans le temps, journal de transactions</td></tr>
+<tr><td></td><td>Hive Metastore 4.2.0</td><td>catalogue des tables partagé par Spark et Trino</td></tr>
+<tr><td></td><td>PostgreSQL 17</td><td>base clients simulée, coffre de clés, métastores, tables <code>serving.*</code> du temps réel</td></tr>
+<tr><td><b>Traitement</b></td><td>Apache Spark 4.2.1</td><td>Structured Streaming (Bronze, Silver, Gold, scoring) et batch (archives, réconciliation, cube), même bibliothèque <code>cryptopulse/transforms</code></td></tr>
+<tr><td><b>Qualité</b></td><td>Great Expectations 1.25.0</td><td>11 suites de règles à l'entrée de Silver ; lignes rejetées en <code>silver.quarantine</code>, résultats dans <code>ops.dq_results</code></td></tr>
+<tr><td><b>Analyse</b></td><td>Cube Spark SQL</td><td><code>GROUP BY CUBE</code> sur classe d'actif, symbole, plateforme et session de marché, avec <code>GROUPING_ID()</code></td></tr>
+<tr><td></td><td>Trino 484</td><td>SQL interactif sur les tables Delta ; vues de restitution</td></tr>
+<tr><td></td><td>Spark ML + MLflow 3.18.0</td><td>modèle de choc de volatilité (GBT) et KMeans ; suivi des expériences et registre par alias <code>champion</code></td></tr>
+<tr><td><b>Orchestration</b></td><td>Apache Airflow 3.4.0</td><td>trois DAG : chaîne quotidienne, supervision des flux, chargement de l'historique</td></tr>
+<tr><td></td><td>OpenLineage 1.55.0</td><td>lignage table à table émis par Spark et Airflow</td></tr>
+<tr><td><b>Restitution</b></td><td>Apache Superset 6.1.0</td><td>quatre tableaux de bord métier, importés automatiquement</td></tr>
+<tr><td></td><td>Grafana 13.3.2 + Prometheus 3.15.1</td><td>temps réel métier et supervision technique, alertes provisionnées en code</td></tr>
+<tr><td></td><td>Application web (FastAPI)</td><td>interface unique : direct, risque, or, clients, accès aux outils</td></tr>
+<tr><td><b>Gouvernance</b></td><td>OpenMetadata 2.1</td><td>catalogue, glossaire, étiquettes de sensibilité et lignage navigable</td></tr>
+<tr><td><b>Infrastructure</b></td><td>Docker Compose</td><td>une commande démarre la plateforme, par profils</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Technologies de la plateforme et rôle de chacune</div>

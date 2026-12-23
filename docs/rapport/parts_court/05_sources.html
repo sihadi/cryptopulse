@@ -1,0 +1,30 @@
+
+<h2>Sources temps réel</h2>
+<p>Avant toute ingestion, le script <code>scripts/test_sources.py</code> vérifie chaque URL du cahier des charges (connexion WebSocket et réception d'un message, ou réponse HTTP valide). Lors de la phase 1, les 32 points d'accès testés ont répondu (100 %). Seules les données clients sont synthétiques ; toutes les données de marché sont réelles.</p>
+<table>
+<thead><tr><th style="width:27%">Source</th><th style="width:20%">Topic Kafka</th><th style="width:13%">Canal</th><th>Contenu</th></tr></thead>
+<tbody>
+<tr><td>Binance spot</td><td><code>raw.crypto.trades</code>, <code>raw.crypto.book</code></td><td>WebSocket</td><td>transactions et meilleur prix acheteur/vendeur BTC, ETH, SOL</td></tr>
+<tr><td>Binance futures</td><td><code>raw.crypto.funding</code></td><td>WebSocket</td><td>prix de référence et taux de financement chaque seconde</td></tr>
+<tr><td>Binance liquidations</td><td><code>raw.crypto.liquidations</code></td><td>WebSocket</td><td>liquidations forcées de tous les contrats</td></tr>
+<tr><td>Binance open interest</td><td><code>raw.crypto.oi</code></td><td>NiFi, 10 s</td><td>nombre de contrats ouverts</td></tr>
+<tr><td>Coinbase, Kraken</td><td><code>raw.crypto.trades</code></td><td>WebSocket</td><td>transactions BTC, ETH, PAXG en USD</td></tr>
+<tr><td>mempool.space</td><td><code>raw.onchain.btc</code></td><td>WebSocket</td><td>nouveaux blocs, statistiques et frais de la blockchain bitcoin</td></tr>
+<tr><td>Or perpétuel XAUUSDT, argent XAGUSDT</td><td><code>raw.gold.perp</code></td><td>WebSocket</td><td>prix de référence et transactions agrégées</td></tr>
+<tr><td>Jeton PAXG</td><td><code>raw.gold.token</code></td><td>WebSocket</td><td>transactions et carnet du jeton adossé à l'or</td></tr>
+<tr><td>Or et argent spot (gold-api)</td><td><code>raw.gold.spot</code></td><td>NiFi, 30 s</td><td>prix de l'once d'or et d'argent</td></tr>
+<tr><td>Fear &amp; Greed (alternative.me)</td><td><code>raw.sentiment</code></td><td>NiFi, 1 h</td><td>indice de sentiment de 0 à 100</td></tr>
+<tr><td>PostgreSQL clients</td><td><code>cdc.public.clients / orders / positions</code></td><td>Debezium</td><td>clients synthétiques, ordres et positions au prix réel</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Sources temps réel et topics Kafka correspondants</div>
+
+<figure><img class="shot h80" src="images/nifi_rest_polling.png" alt=""></figure>
+<div class="cap fig">Apache NiFi — groupe de processus <code>rest_polling</code> : 17 processeurs actifs interrogent les API REST (or spot, sentiment, open interest)</div>
+<h2>Sources historiques</h2>
+<p>La couche batch charge les archives officielles : transactions, bougies d'une minute, taux de financement et indicateurs des contrats de <code>data.binance.vision</code> (BTC, ETH, PAXG, XAUUSDT), ticks XAU/USD de Dukascopy (fichiers <code>.bi5</code> compressés LZMA, prix divisés par 1 000) et historique complet du Fear &amp; Greed. Le script <code>download_history.py</code> télécharge en parallèle, vérifie les sommes SHA-256, est idempotent et tient un manifeste dans <code>ops.batch_manifest</code>.</p>
+<h2>Enveloppe commune et volumes</h2>
+<p>Tous les producteurs publient le même format JSON, ce qui permet à un seul job Bronze de lire tous les topics : <code>event_id</code>, <code>source</code>, <code>source_type</code>, <code>asset_class</code>, <code>symbol</code>, <code>event_type</code>, <code>event_ts</code> (horodatage à la source), <code>ingest_ts</code> (réception) et <code>payload</code>, le message brut intact.</p>
+<p>L'<code>event_id</code> est déterministe : un même événement reçu deux fois (reconnexion, rejeu, archive et flux) obtient le même identifiant, ce qui rend la déduplication et la réconciliation possibles. Les symboles sont normalisés (<code>BTC-USD</code> et <code>BTC/USD</code> deviennent <code>BTCUSD</code>) et la plateforme est portée par une colonne <code>exchange</code> distincte.</p>
+
+<p>Ordres de grandeur : 23 millions de messages dans les topics <code>raw.*</code> (rétention 7 jours), 9,2 millions de lignes dans <code>bronze.market_events</code> à la validation de P2, 6,9 millions de transactions d'archive chargées en Silver pour la seule journée du 18/12 et 2,1 millions de bougies d'une minute issues des archives Binance.</p>

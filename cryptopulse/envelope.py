@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from typing import Any
 
@@ -47,6 +48,15 @@ GOLD_TOKENS = frozenset({"PAXGUSDT", "PAXGUSD"})
 
 # Contrats perpétuels sur métaux précieux (Binance Futures) et leur classe d'actif.
 METAL_PERPS = {"XAUUSDT": "gold", "XAGUSDT": "silver"}
+# Contrats Binance réglés en crypto (BTCUSD_PERP, ETHUSD_270326) : la quantité est un nombre de contrats de valeur
+# fixe, 100 USD pour le bitcoin et 10 USD pour les autres (`contractSize` de dapi.binance.com/dapi/v1/exchangeInfo).
+COIN_MARGINED = r"USD_(PERP|\d{6})$"
+
+
+def notional_usd(symbol: str, price: float, qty: float) -> float:
+    if re.search(COIN_MARGINED, symbol):
+        return qty * (100 if symbol.startswith("BTCUSD_") else 10)
+    return price * qty
 
 
 def normalize_symbol(raw: str) -> str:

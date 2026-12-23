@@ -7,7 +7,8 @@ l'entraînement (`ml.features.build_features`), garde les minutes closes pas enc
 (une ligne par symbole × minute, avec la version du modèle et le run MLflow). Sur une machine lente où Gold a du
 retard, chaque minute Gold reçoit donc quand même sa prédiction, avec une latence (Q-42).
 `alert_level` : vert < 0,4 ≤ orange < 0,7 ≤ rouge. Par défaut la même session lance aussi `gold_stream` (Silver →
-Gold) : une seule application Spark au lieu de deux sur cette machine (Q-39). `serving.live_predictions` arrive en P7.
+Gold) : une seule application Spark au lieu de deux sur cette machine (Q-39). Les prédictions sont
+copiées dans `serving.live_predictions` (PostgreSQL) pour Grafana.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from pyspark.ml.functions import vector_to_array
 from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 
+from cryptopulse import serving, vault
 from cryptopulse.config import checkpoint_location, get_spark
 from cryptopulse.delta_io import ensure_table, upsert
 from cryptopulse.supervision import start_watchdog
@@ -72,6 +74,18 @@ def predict(model, rows: DataFrame, version: str, mlflow_run_id: str, run_id: st
             .select(*PRED_COLUMNS))
 
 
+def serve(preds: DataFrame) -> None:
+    """Copie pour Grafana ; PostgreSQL indisponible = message, sans arrêter les prédictions Gold."""
+    rows = [(r.minute.replace(tzinfo=UTC), r.symbol, r.exchange, r.proba, r.alert_level, r.model_version,
+             r.mlflow_run_id, r._gold_ts.replace(tzinfo=UTC)) for r in preds.collect()]
+    try:
+        with vault.connect() as conn:
+            serving.ensure_schema(conn)
+            serving.write_predictions(conn, rows)
+    except Exception as exc:
+        print(f"[scoring_stream] serving.live_predictions : {type(exc).__name__}: {exc}", flush=True)
+
+
 def scorer(model, version: str, mlflow_run_id: str, run_id: str):
     def score(_batch: DataFrame, batch_id: int) -> None:
         spark = _batch.sparkSession
@@ -86,6 +100,8 @@ def scorer(model, version: str, mlflow_run_id: str, run_id: str):
         if n:
             ensure_table(spark, PRED_TABLE, preds)
             upsert(spark, PRED_TABLE, preds, KEYS)
+        if n:
+            serve(preds)
         latest = last_closed(preds, now).collect() if n else []
         summary = ", ".join(f"{r.symbol}@{r.minute:%H:%M}={r.proba:.2f}/{r.alert_level}" for r in latest)
         preds.unpersist()

@@ -1,0 +1,4 @@
+# Kafka -> PostgreSQL serving.* (mêmes versions que ws_gateway et order_simulator)
+confluent-kafka==2.16.2
+psycopg[binary]==3.2.9
+prometheus-client==0.27.0

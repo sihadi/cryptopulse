@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" font-family="Segoe UI, Arial, sans-serif" font-size="10">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4b5570"/></marker>
+<style>.ln{stroke:#4b5570;stroke-width:1.3;fill:none;marker-end:url(#a)}.dl{stroke:#00b894;stroke-width:1.3;fill:none;stroke-dasharray:5 4;marker-end:url(#a)}.b{font-weight:700;fill:#1b1f2a}.s{font-size:8.8px;fill:#5b6475}</style></defs>
+<rect width="1000" height="380" fill="#fff"/>
+<path d="M160,57.0 C172.5,57.0 172.5,57.0 183,57.0" class="ln"/>
+<path d="M335,57.0 C347.5,57.0 347.5,57.0 358,57.0" class="ln"/>
+<path d="M510,57.0 C522.5,57.0 522.5,57.0 533,57.0" class="ln"/>
+<path d="M510,57.0 C610.0,57.0 610.0,147.0 708,147.0" class="ln"/>
+<path d="M685,57.0 C697.5,57.0 697.5,147.0 708,147.0" class="ln"/>
+<path d="M685,57.0 C697.5,57.0 697.5,27.0 708,27.0" class="ln"/>
+<path d="M685,57.0 C697.5,57.0 697.5,87.0 708,87.0" class="ln"/>
+<path d="M510,147.0 C610.0,147.0 610.0,87.0 708,87.0" class="ln"/>
+<path d="M510,232.0 C522.5,232.0 522.5,232.0 533,232.0" class="ln"/>
+<path d="M685,57.0 C697.5,57.0 697.5,232.0 708,232.0" class="ln"/>
+<path d="M685,232.0 C697.5,232.0 697.5,232.0 708,232.0" class="ln"/>
+<path d="M685,57.0 C697.5,57.0 697.5,317.0 708,317.0" class="ln"/>
+<path d="M510,317.0 C610.0,317.0 610.0,317.0 708,317.0" class="ln"/>
+<path d="M870,232.0 C877.5,232.0 877.5,232.0 883,232.0" class="dl"/>
+<path d="M870,147.0 C877.5,147.0 877.5,147.0 883,147.0" class="dl"/>
+<path d="M870,317.0 C877.5,317.0 877.5,317.0 883,317.0" class="dl"/>
+<path d="M870,87.0 C877.5,87.0 877.5,87.0 883,87.0" class="dl"/>
+<rect x="10" y="40" width="150" height="34" rx="6" fill="#eef1f8" stroke="#8a96b3" stroke-width="1.2"/>
+<text x="85.0" y="54" text-anchor="middle" class="b">archives Binance</text><text x="85.0" y="67" text-anchor="middle" class="s">landing/binance_spot_trades</text>
+<rect x="185" y="40" width="150" height="34" rx="6" fill="#fbeee3" stroke="#c97a3a" stroke-width="1.2"/>
+<text x="260.0" y="54" text-anchor="middle" class="b">bronze.batch_binance_trades</text><text x="260.0" y="67" text-anchor="middle" class="s">bronze_batch</text>
+<rect x="360" y="40" width="150" height="34" rx="6" fill="#eef1f5" stroke="#8b97a8" stroke-width="1.2"/>
+<text x="435.0" y="54" text-anchor="middle" class="b">silver.trades</text><text x="435.0" y="67" text-anchor="middle" class="s">silver_batch + GX</text>
+<rect x="360" y="130" width="150" height="34" rx="6" fill="#eef1f5" stroke="#8b97a8" stroke-width="1.2"/>
+<text x="435.0" y="144" text-anchor="middle" class="b">silver.gold_spot</text><text x="435.0" y="157" text-anchor="middle" class="s">or spot XAU / XAG</text>
+<rect x="360" y="215" width="150" height="34" rx="6" fill="#eef1f5" stroke="#8b97a8" stroke-width="1.2"/>
+<text x="435.0" y="229" text-anchor="middle" class="b">silver.liquidations</text><text x="435.0" y="242" text-anchor="middle" class="s">liquidations</text>
+<rect x="360" y="300" width="150" height="34" rx="6" fill="#eef1f5" stroke="#8b97a8" stroke-width="1.2"/>
+<text x="435.0" y="314" text-anchor="middle" class="b">silver.positions</text><text x="435.0" y="327" text-anchor="middle" class="s">CDC clients</text>
+<rect x="535" y="40" width="150" height="34" rx="6" fill="#fff6d6" stroke="#d4a017" stroke-width="1.2"/>
+<text x="610.0" y="54" text-anchor="middle" class="b">gold.ohlcv_1m</text><text x="610.0" y="67" text-anchor="middle" class="s">gold_reconcile (MERGE)</text>
+<rect x="535" y="215" width="150" height="34" rx="6" fill="#fff6d6" stroke="#d4a017" stroke-width="1.2"/>
+<text x="610.0" y="229" text-anchor="middle" class="b">gold.liquidations_1m</text><text x="610.0" y="242" text-anchor="middle" class="s">gold_batch</text>
+<rect x="710" y="10" width="160" height="34" rx="6" fill="#fff6d6" stroke="#d4a017" stroke-width="1.2"/>
+<text x="790.0" y="24" text-anchor="middle" class="b">gold.indicators_1m</text><text x="790.0" y="37" text-anchor="middle" class="s">gold_batch</text>
+<rect x="710" y="70" width="160" height="34" rx="6" fill="#fff6d6" stroke="#d4a017" stroke-width="1.2"/>
+<text x="790.0" y="84" text-anchor="middle" class="b">gold.cross_asset_1m</text><text x="790.0" y="97" text-anchor="middle" class="s">gold_batch</text>
+<rect x="710" y="130" width="160" height="34" rx="6" fill="#fff6d6" stroke="#d4a017" stroke-width="1.2"/>
+<text x="790.0" y="144" text-anchor="middle" class="b">gold.reconciliation_report</text><text x="790.0" y="157" text-anchor="middle" class="s">gold_reconcile</text>
+<rect x="710" y="215" width="160" height="34" rx="6" fill="#fff6d6" stroke="#d4a017" stroke-width="1.2"/>
+<text x="790.0" y="229" text-anchor="middle" class="b">gold.cube_market_daily</text><text x="790.0" y="242" text-anchor="middle" class="s">cube</text>
+<rect x="710" y="300" width="160" height="34" rx="6" fill="#fff6d6" stroke="#d4a017" stroke-width="1.2"/>
+<text x="790.0" y="314" text-anchor="middle" class="b">gold.client_risk</text><text x="790.0" y="327" text-anchor="middle" class="s">gold_batch (VaR)</text>
+<rect x="885" y="215" width="105" height="34" rx="6" fill="#e2f7ef" stroke="#00b894" stroke-width="1.2"/>
+<text x="937.5" y="229" text-anchor="middle" class="b">Superset</text><text x="937.5" y="242" text-anchor="middle" class="s">Marchés crypto et or</text>
+<rect x="885" y="130" width="105" height="34" rx="6" fill="#e2f7ef" stroke="#00b894" stroke-width="1.2"/>
+<text x="937.5" y="144" text-anchor="middle" class="b">Superset</text><text x="937.5" y="157" text-anchor="middle" class="s">Qualité du modèle</text>
+<rect x="885" y="300" width="105" height="34" rx="6" fill="#e2f7ef" stroke="#00b894" stroke-width="1.2"/>
+<text x="937.5" y="314" text-anchor="middle" class="b">Superset</text><text x="937.5" y="327" text-anchor="middle" class="s">Risque clients</text>
+<rect x="885" y="70" width="105" height="34" rx="6" fill="#e2f7ef" stroke="#00b894" stroke-width="1.2"/>
+<text x="937.5" y="84" text-anchor="middle" class="b">Superset</text><text x="937.5" y="97" text-anchor="middle" class="s">Or numérique ?</text>
+<g font-size="9.5"><line x1="300" y1="362" x2="330" y2="362" class="ln"/><text x="336" y="366" fill="#1b1f2a">lien relevé dans les événements OpenLineage (Spark, DAG du 20/12/2026)</text>
+<line x1="700" y1="362" x2="730" y2="362" class="dl"/><text x="736" y="366" fill="#1b1f2a">vue Trino → tableau de bord</text></g></svg>

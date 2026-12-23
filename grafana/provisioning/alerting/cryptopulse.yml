@@ -1,0 +1,234 @@
+# Règles d'alerte (CAHIER_DES_CHARGES.md 7.5) : état visible dans Grafana et sur « Supervision technique ».
+apiVersion: 1
+groups:
+- orgId: 1
+  name: cryptopulse
+  folder: CryptoPulse
+  interval: 30s
+  rules:
+  - uid: source-muette
+    title: Source muette depuis plus de 60 s
+    condition: C
+    for: 0s
+    noDataState: Alerting
+    execErrState: Error
+    labels:
+      severity: critical
+    annotations:
+      summary: '{{ $labels.source }} n''a rien envoyé depuis {{ printf "%.0f" $values.A.Value }} s.'
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: time() - last_event_timestamp_seconds{source!="mempool"}
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 60
+  - uid: or-spot-muet
+    title: Or spot muet (jours ouvrés)
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      severity: warning
+    annotations:
+      summary: L'or spot (gold-api, interrogée toutes les 30 s par NiFi) n'arrive plus.
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: (time() - max(serving_last_event_timestamp_seconds{topic="raw.gold.spot"} or vector(0))) and on() (vector(1) and on() ((day_of_week()
+          >= 1 and day_of_week() <= 4) or (day_of_week() == 5 and hour() < 21) or (day_of_week() == 0 and hour() >= 22)))
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 120
+  - uid: collecte-arretee
+    title: Service de collecte arrêté
+    condition: C
+    for: 1m
+    noDataState: Alerting
+    execErrState: Error
+    labels:
+      severity: critical
+    annotations:
+      summary: '{{ $labels.job }} ne répond plus à Prometheus.'
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: up{job=~"ws-gateway|serving-sink|kafka"}
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 1
+  - uid: lag-kafka
+    title: Retard Kafka supérieur à 10 000 messages
+    condition: C
+    for: 2m
+    noDataState: OK
+    execErrState: Error
+    labels:
+      severity: warning
+    annotations:
+      summary: Le consommateur {{ $labels.consumergroup }}{{ $labels.query }} a plus de 10 000 messages de retard.
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: sum by (consumergroup) (clamp_min(kafka_consumergroup_lag, 0)) or max by (query) (stream_kafka_lag)
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 10000
+  - uid: quarantaine
+    title: Quarantaine supérieure à 1 %
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      severity: warning
+    annotations:
+      summary: Plus de 1 % des lignes du dernier lot {{ $labels.query }} sont refusées par Great Expectations.
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: silver_quarantine_ratio
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.01
+  - uid: choc-volatilite
+    title: Choc de volatilité probable
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      severity: critical
+    annotations:
+      summary: '{{ $labels.symbol }} : probabilité de choc à 15 min supérieure à 0,7.'
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: serving
+      model:
+        refId: A
+        format: table
+        rawQuery: true
+        editorMode: code
+        rawSql: SELECT symbol, max(proba) AS value FROM serving.live_predictions WHERE scored_at > now() - interval '5 minutes' GROUP BY symbol
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: gt
+            params:
+            - 0.7
+  - uid: alerte-airflow
+    title: Échec ou délai dépassé dans Airflow
+    condition: C
+    for: 0s
+    noDataState: OK
+    execErrState: Error
+    labels:
+      severity: critical
+    annotations:
+      summary: Une tâche Airflow a échoué ou la chaîne a dépassé 2 h au cours des 15 dernières minutes.
+    data:
+    - refId: A
+      relativeTimeRange:
+        from: 600
+        to: 0
+      datasourceUid: prometheus
+      model:
+        refId: A
+        instant: true
+        range: false
+        expr: time() - airflow_alert_timestamp_seconds
+    - refId: C
+      datasourceUid: __expr__
+      model:
+        refId: C
+        type: threshold
+        expression: A
+        conditions:
+        - evaluator:
+            type: lt
+            params:
+            - 900

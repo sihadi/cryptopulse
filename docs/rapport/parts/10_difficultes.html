@@ -1,0 +1,45 @@
+<h1>Difficultés rencontrées et décisions</h1>
+
+<h2>Une plateforme Big Data sur un ordinateur portable</h2>
+<p>La contrainte la plus structurante du projet a été matérielle. La plateforme complète compte 32 services ; elle a tourné sur un portable à 4 cœurs logiques et 16 Go de mémoire, dont 12 alloués à la machine virtuelle de Docker, avec les données Docker sur un <b>disque USB externe</b>, faute de place sur le disque interne. Ce disque lent a été la cause première de la plupart des difficultés :</p>
+<ul>
+<li>le socle mettait environ 45 minutes à une heure pour devenir sain, et certains services dépassaient leurs délais de contrôle de santé (Q-12) ;</li>
+<li>le contrôleur KRaft excluait le broker Kafka quand une écriture de métadonnées dépassait 2 secondes (Q-14) ;</li>
+<li>chaque redémarrage de <code>silver-stream</code> coûtait environ 25 minutes (Q-37) ;</li>
+<li>avec Bronze, Silver, Gold et le scoring en parallèle, la charge système a atteint 141, le swap de 3 Go s'est rempli et Docker a cessé de répondre (Q-43).</li>
+</ul>
+
+<h2>Décisions principales</h2>
+<p>Le fichier <code>OPEN_QUESTIONS.md</code> trace 55 décisions. Le tableau suivant présente les plus significatives.</p>
+<table>
+<thead><tr><th style="width:7%">Réf.</th><th style="width:30%">Problème</th><th>Décision</th></tr></thead>
+<tbody>
+<tr><td>Q-05</td><td>Le client Hive de Spark 4.2 ne parle pas au métastore 4.2</td><td>client Hive 4.1.0 chargé par <code>spark.sql.hive.metastore.jars=path</code></td></tr>
+<tr><td>Q-16</td><td>Prototype initial en architecture Kappa</td><td>passage à Lambda, imposée par le cahier des charges et justifiée par les archives officielles</td></tr>
+<tr><td>Q-26</td><td>Prix des ordres simulés sans inventer de données de marché</td><td>chaque ordre au dernier prix réel Binance ; pas de prix connu, pas d'ordre</td></tr>
+<tr><td>Q-31</td><td>Limitation de débit de Dukascopy</td><td>téléchargement lent avec nouvelles tentatives, en tâche de fond</td></tr>
+<tr><td>Q-32, Q-41</td><td>Silver met des heures à rattraper un long arrêt</td><td>« époque » de checkpoint configurable : Silver speed repart des derniers événements, l'historique passe par le chemin batch ; rien n'est perdu, Bronze garde tout</td></tr>
+<tr><td>Q-36</td><td>Démarrage du socle très long après un arrêt brutal</td><td>délais d'arrêt propres par service, redémarrage automatique, récupération Kafka sur 4 fils, points de contrôle PostgreSQL plus fréquents</td></tr>
+<tr><td>Q-42</td><td>Le scoring n'écrivait rien quand Gold avait du retard</td><td>le scorer prédit toutes les minutes closes non encore prédites, dans une limite de retard configurable</td></tr>
+<tr><td>Q-43</td><td>Saturation mémoire avec tous les flux</td><td>une JVM par job (<code>local[N]</code>), mémoire et taille des micro-lots réglables, délais réseau de Spark allongés</td></tr>
+<tr><td>Q-51</td><td>Grafana ne serait pas « en direct » si Gold a du retard</td><td>service <code>serving-sink</code> : Kafka → PostgreSQL toutes les 5 s pour l'affichage ; la référence reste Silver / Gold</td></tr>
+<tr><td>Q-52</td><td>VaR clients fausse</td><td>calcul corrigé et retesté (P7)</td></tr>
+<tr><td>Q-54</td><td>PostgreSQL inaccessible plus de 35 min après une coupure de courant</td><td><code>recovery_init_sync_method=syncfs</code> : redémarrage en 42 s au lieu de 35 min</td></tr>
+<tr><td>Q-55</td><td>Rattraper vite un long arrêt des flux Spark</td><td>mode rattrapage de Bronze : plus de cœurs, plus de mémoire, lots de 400 000 messages, puis retour aux réglages normaux</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Principales décisions consignées dans OPEN_QUESTIONS.md</div>
+
+<h2>Deux incidents instructifs</h2>
+<h3>Les coupures de courant</h3>
+<p>Pendant la phase 7, le portable s'est éteint brutalement à deux reprises, sa batterie ne se rechargeant plus. Au redémarrage, PostgreSQL refusait toute connexion pendant plus de 35 minutes : il synchronisait un par un les 5 584 fichiers d'instantanés de réplication logique conservés pour Debezium, sur le disque USB. Le diagnostic, puis le réglage <code>recovery_init_sync_method=syncfs</code> (une seule synchronisation du système de fichiers), ont ramené ce délai à 42 secondes. Surtout, <b>aucune donnée n'a été perdue</b> : les journaux de transactions de Delta, les checkpoints de Spark et les offsets de Kafka ont permis de reprendre exactement là où les traitements s'étaient arrêtés, ce qui illustre concrètement l'intérêt de ces mécanismes.</p>
+<h3>Une erreur métier révélée par la restitution</h3>
+<p>En construisant les tableaux de bord, une liquidation de 17,9 millions de dollars sur <code>BTCUSD_PERP</code> nous a paru invraisemblable. Les contrats à terme réglés en crypto (<i>coin-margined</i>) se négocient en nombre de contrats, et un contrat <code>BTCUSD_PERP</code> vaut 100 USD, pas un bitcoin : le montant réel était d'environ 40 000 USD. La règle a été corrigée à la source, dans une fonction unique partagée par Silver et par <code>serving-sink</code>, avec un test pour chaque chemin. C'est l'illustration du principe « une seule implémentation de la logique métier » : une correction, un endroit.</p>
+
+<h2>Limites actuelles</h2>
+<ul>
+<li><b>Latence des prédictions</b> : 12 à 21 minutes de retard sur cette machine ; le critère « une prédiction par minute » demande une machine plus puissante ou un cluster (Q-44).</li>
+<li><b>Modèle</b> : à peine meilleur qu'une règle simple ; historique court ; aucun choc correctement annoncé sur la courte période de production observée.</li>
+<li><b>Schema Registry</b> déployé ; l'enveloppe JSON est validée par les producteurs et par Bronze plutôt que par le registre.</li>
+<li><b>Historique des liquidations</b> : la correction des contrats réglés en crypto s'applique aux nouvelles données  ; les lignes Silver et Gold antérieures pour ces symboles conservent l'ancien calcul.</li>
+</ul>

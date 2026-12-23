@@ -1,0 +1,56 @@
+<h1>Restitution des résultats</h1>
+<p>La restitution s'adresse à trois publics, avec trois outils complémentaires : les <b>analystes et décideurs</b> consultent les tableaux de bord métier de Superset ; les <b>opérateurs</b> surveillent les marchés et la plateforme en temps réel dans Grafana ; les <b>utilisateurs finaux</b> disposent d'une application web unique qui rassemble l'essentiel et renvoie vers les outils spécialisés.</p>
+
+<h2>Vues Trino</h2>
+<table>
+<thead><tr><th style="width:27%">Vue</th><th>Contenu</th></tr></thead>
+<tbody>
+<tr><td><code>v_btc_vs_gold</code></td><td>bitcoin, PAXG, XAUUSDT et or spot par heure, en base 100 à partir de la première heure commune, avec trous visibles quand les données manquent</td></tr>
+<tr><td><code>v_market_sessions</code></td><td>lecture du cube par session de marché et classe d'actif</td></tr>
+<tr><td><code>v_top_risky_clients</code></td><td>top 20 des clients par VaR 95 % à un jour, exposition par actif</td></tr>
+<tr><td><code>v_model_performance</code></td><td>chaque prédiction confrontée au résultat observé 15 minutes plus tard</td></tr>
+<tr><td><code>v_model_comparison</code></td><td>métriques des modèles comparés lors de l'entraînement</td></tr>
+<tr><td><code>v_reconciliation</code></td><td>rapport de réconciliation speed / batch par jour et symbole</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Vues Trino exposées aux outils de restitution</div>
+
+<h2>Tableaux de bord Superset</h2>
+<p>Les quatre tableaux de bord sont décrits en code dans <code>scripts/build_superset_dashboards.py</code>, exportés en ZIP dans <code>superset/dashboards/</code> et importés automatiquement à chaque démarrage de Superset. Les résultats sont mis en cache 6 heures, les données Gold n'étant recalculées qu'une fois par jour par le batch.</p>
+<figure><img class="shot h140" src="images/superset_marches.png" alt="Superset marchés"></figure>
+<div class="cap fig">Superset — tableau de bord « Marchés crypto et or » : volumes, bitcoin et or en base 100, volume par session, volatilité réalisée</div>
+<p>Le premier tableau de bord, <i>Marchés crypto et or</i>, s'appuie sur le cube : volume échangé (3,24 milliards de dollars sur les jours couverts), nombre de transactions, liquidations, comparaison bitcoin / or en base 100, volume par session de marché et volatilité réalisée par actif. On y lit immédiatement que les sessions américaine et de week-end concentrent l'essentiel du volume, et que la volatilité de l'or (XAUUSDT, PAXG) est d'un ordre de grandeur inférieure à celle des crypto-actifs.</p>
+<figure><img class="shot h140" src="images/superset_risque.png" alt="Superset risque clients"></figure>
+<div class="cap fig">Superset — tableau de bord « Risque clients » : VaR 95 % à un jour, exposition par actif, top 20</div>
+<p>Le tableau de bord <i>Risque clients</i> répond à la seconde moitié de la question métier : quels clients sont trop exposés ? La VaR 95 % à un jour est calculée par simulation historique sur les 250 derniers rendements journaliers de chaque actif, appliqués aux positions du client. Les clients n'y apparaissent que sous leur pseudonyme.</p>
+
+
+<div class="pair"><figure><img class="shot" src="images/superset_or_numerique.png" alt=""></figure><figure><img class="shot" src="images/superset_qualite_modele.png" alt=""></figure></div>
+<div class="cap fig">Superset — tableaux de bord « Or numérique ? » (prix de l'once PAXG et XAUUSDT, bitcoin, corrélation sur 24 h, prime du PAXG) et « Qualité du modèle » (AUC-PR par modèle, prédictions confrontées au résultat observé)</div>
+<h2>Supervision temps réel avec Grafana</h2>
+<p>Grafana est entièrement provisionné en code : à son démarrage, il charge ses deux sources (Prometheus et PostgreSQL <code>serving</code>), ses deux tableaux de bord et ses sept règles d'alerte. Les panneaux métier se rafraîchissent toutes les 5 secondes.</p>
+<figure><img class="shot h140" src="images/grafana_marches.png" alt="Grafana marchés"></figure>
+<div class="cap fig">Grafana — « Marchés en temps réel » : prix par plateforme, or sous ses trois formes, primes, liquidations</div>
+<p>Le tableau de bord métier affiche les derniers prix (avec le retard de l'affichage, ici 5 secondes), le bitcoin sur Binance, Coinbase et Kraken, l'or spot, le jeton PAXG et le perpétuel XAUUSDT, les primes entre plateformes, la probabilité de choc et les dernières prédictions, ainsi que les liquidations par minute et les plus importantes de la période. Les panneaux vides de la capture correspondent à des flux alors arrêtés (or spot NiFi, scoring) : l'alerte « Or spot muet » est d'ailleurs déclenchée dans le tableau de bord technique.</p>
+<figure><img class="shot h140" src="images/grafana_technique.png" alt="Grafana supervision"></figure>
+<div class="cap fig">Grafana — « Supervision technique » : services de collecte, débit par source, retard Kafka, alertes</div>
+
+<h2>Application web CryptoPulse</h2>
+<p>L'application web, développée avec FastAPI et une interface en HTML, CSS et JavaScript sans dépendance externe, offre une porte d'entrée unique, en clair et en sombre, adaptée au mobile. Elle ne dépend jamais de la disponibilité de Trino : les vues sont copiées sur disque et rafraîchies toutes les heures, et la dernière copie reste affichée en cas d'erreur.</p>
+<figure><img class="shot h110" src="images/web_clair_direct.png" alt="Application, page Direct"></figure>
+<div class="cap fig">Application web — page « Direct » : prix et variations, courbes par actif, primes, liquidations</div>
+<div class="pair">
+<figure><img class="shot" src="images/web_clair_risque.png" alt="Page Risque"></figure>
+<figure><img class="shot" src="images/web_clair_or.png" alt="Page Or"></figure>
+</div>
+<div class="cap fig">Application web — pages « Risque » (probabilité de choc par actif) et « Or » (bitcoin et or en base 100)</div>
+<div class="pair">
+<figure><img class="shot" src="images/web_clair_clients.png" alt="Page Clients"></figure>
+<figure><img class="shot" src="images/web_clair_outils.png" alt="Page Outils"></figure>
+</div>
+<div class="cap fig">Application web — pages « Clients » (exposition et VaR) et « Outils » (accès aux outils de la plateforme et à leur état)</div>
+<div class="pair">
+<figure><img class="shot" src="images/web_sombre_direct.png" alt="Thème sombre"></figure>
+<figure><img class="shot h95" src="images/web_mobile_direct.png" alt="Mobile"></figure>
+</div>
+<div class="cap fig">Application web — thème sombre et affichage sur mobile</div>

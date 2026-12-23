@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 380" font-family="Segoe UI, Arial, sans-serif" font-size="11">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4b5570"/></marker>
+    <style>.t{fill:#1b1f2a}.b{font-weight:700}.s{font-size:9.5px;fill:#5b6475}.w{fill:#fff;font-weight:700}.ln{stroke:#4b5570;stroke-width:1.6;fill:none;marker-end:url(#a)}</style>
+  </defs>
+  <rect width="1000" height="380" fill="#fff"/>
+  <!-- bandes -->
+  <rect x="150" y="20" width="700" height="140" rx="12" fill="#f3f0fd"/>
+  <text x="165" y="42" fill="#6a4ce2" class="b" font-size="13">Couche speed (temps réel, quelques secondes à minutes)</text>
+  <rect x="150" y="200" width="700" height="140" rx="12" fill="#e2f6fa"/>
+  <text x="165" y="222" fill="#0a7f9c" class="b" font-size="13">Couche batch (archives officielles, chaque nuit)</text>
+  <!-- sources -->
+  <rect x="10" y="60" width="120" height="60" rx="8" fill="#14183a"/><text x="70" y="86" text-anchor="middle" class="w">Kafka</text><text x="70" y="102" text-anchor="middle" fill="#c9f24b" font-size="9.5">raw.* · cdc.*</text>
+  <rect x="10" y="240" width="120" height="60" rx="8" fill="#14183a"/><text x="70" y="266" text-anchor="middle" class="w">Archives</text><text x="70" y="282" text-anchor="middle" fill="#c9f24b" font-size="9.5">Binance · Dukascopy</text>
+  <!-- speed -->
+  <g fill="#fff" stroke="#6a4ce2" stroke-width="1.4">
+    <rect x="170" y="60" width="150" height="70" rx="8"/><rect x="345" y="60" width="150" height="70" rx="8"/><rect x="520" y="60" width="150" height="70" rx="8"/><rect x="695" y="60" width="140" height="70" rx="8"/>
+  </g>
+  <g text-anchor="middle" class="t">
+    <text x="245" y="85" class="b">bronze_stream</text><text x="245" y="101" class="s">Kafka → Delta, trigger 5 s</text><text x="245" y="115" class="s">PII chiffrées avant écriture</text>
+    <text x="420" y="85" class="b">silver_stream</text><text x="420" y="101" class="s">foreachBatch · GX</text><text x="420" y="115" class="s">MERGE sur event_id</text>
+    <text x="595" y="85" class="b">gold_stream</text><text x="595" y="101" class="s">minutes touchées + 60 min</text><text x="595" y="115" class="s">layer_source = speed</text>
+    <text x="765" y="85" class="b">scoring_stream</text><text x="765" y="101" class="s">@champion MLflow</text><text x="765" y="115" class="s">proba → alerte</text>
+  </g>
+  <path class="ln" d="M130,95 H168"/><path class="ln" d="M320,95 H343"/><path class="ln" d="M495,95 H518"/><path class="ln" d="M670,95 H693"/>
+  <!-- batch -->
+  <g fill="#fff" stroke="#0aa5c9" stroke-width="1.4">
+    <rect x="170" y="240" width="150" height="70" rx="8"/><rect x="345" y="240" width="150" height="70" rx="8"/><rect x="520" y="240" width="150" height="70" rx="8"/><rect x="695" y="240" width="140" height="70" rx="8"/>
+  </g>
+  <g text-anchor="middle" class="t">
+    <text x="245" y="265" class="b">bronze_batch</text><text x="245" y="281" class="s">checksums, idempotent</text><text x="245" y="295" class="s">_source_file, _line_number</text>
+    <text x="420" y="265" class="b">silver_batch</text><text x="420" y="281" class="s">mêmes transforms</text><text x="420" y="295" class="s">mêmes suites GX</text>
+    <text x="595" y="265" class="b">gold_batch</text><text x="595" y="281" class="s">OHLCV, indicateurs</text><text x="595" y="295" class="s">layer_source = batch</text>
+    <text x="765" y="265" class="b">gold_reconcile</text><text x="765" y="281" class="s">compare speed / batch</text><text x="765" y="295" class="s">le batch remplace</text>
+  </g>
+  <path class="ln" d="M130,275 H168"/><path class="ln" d="M320,275 H343"/><path class="ln" d="M495,275 H518"/><path class="ln" d="M670,275 H693"/>
+  <!-- transforms partagés -->
+  <rect x="345" y="165" width="325" height="30" rx="15" fill="#c9f24b"/>
+  <text x="507" y="185" text-anchor="middle" class="t b">cryptopulse/transforms/ : une seule logique métier</text>
+  <path d="M420,130 V163 M595,130 V163 M420,197 V238 M595,197 V238" stroke="#7a8a1a" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <!-- gold -->
+  <rect x="870" y="110" width="120" height="150" rx="10" fill="#fff6d6" stroke="#d4a017" stroke-width="1.6"/>
+  <text x="930" y="140" text-anchor="middle" class="b" fill="#a27700" font-size="13">Gold</text>
+  <g text-anchor="middle" class="s"><text x="930" y="160">ohlcv_1m</text><text x="930" y="174">predictions</text><text x="930" y="188">reconciliation</text><text x="930" y="202">_report</text><text x="930" y="222">vue servie :</text><text x="930" y="236">batch &gt; speed</text></g>
+  <path class="ln" d="M835,95 H850 V150 H868"/><path class="ln" d="M835,275 H850 V220 H868"/>
+  <text x="500" y="365" text-anchor="middle" class="s">Les deux chemins appellent les mêmes fonctions pures DataFrame → DataFrame (test_speed_batch_same_logic.py) ; la réconciliation mesure l'écart puis fait primer le batch.</text>
+</svg>
