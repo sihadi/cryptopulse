@@ -1,0 +1,7 @@
+[
+  {"type": "allow",  "user": "admin",  "catalog": "*", "schema": "*", "table": "*"},
+  {"type": "reject", "user": "analyst", "catalog": "delta", "schema": "silver", "table": "clients"},
+  {"type": "reject", "user": "analyst", "catalog": "delta", "schema": "vault",   "table": "*"},
+  {"type": "allow",  "user": "analyst", "catalog": "delta", "schema": "gold",   "table": "*"},
+  {"type": "reject", "user": "analyst", "catalog": "*",  "schema": "*",        "table": "*"}
+]

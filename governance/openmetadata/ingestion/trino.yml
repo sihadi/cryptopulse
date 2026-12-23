@@ -1,0 +1,31 @@
+# Workflow d'ingestion OpenMetadata — Trino (P8, EX-15).
+# Métadonnées des tables Delta (bronze/silver/gold/ops) et des vues Trino de restitution.
+source:
+  type: trino
+  serviceName: cryptopulse-trino
+  serviceConnection:
+    config:
+      type: Trino
+      username: cryptopulse
+      hostPort: trino:8080
+      catalog: delta
+  sourceConfig:
+    config:
+      type: DatabaseMetadata
+      includeTables: true
+      includeViews: true
+      schemaFilterPattern:
+        includes:
+          - bronze.*
+          - silver.*
+          - gold.*
+          - ops.*
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OPENMETADATA_JWT_TOKEN}

@@ -1,0 +1,23 @@
+# Workflow d'ingestion OpenMetadata — Apache Kafka (P8, EX-15).
+# Métadonnées des topics raw.* / cdc.* et lignage OpenLineage depuis le registre des schémas.
+source:
+  type: kafka
+  serviceName: cryptopulse-kafka
+  serviceConnection:
+    config:
+      type: Kafka
+      bootstrapServers: kafka:9092
+      schemaRegistryURL: http://schema-registry:8081
+  sourceConfig:
+    config:
+      type: MessagingMetadata
+      generateSampleData: false
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OPENMETADATA_JWT_TOKEN}

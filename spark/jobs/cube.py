@@ -16,13 +16,16 @@ from cryptopulse.delta_io import ensure_table
 
 SQL = Path(__file__).resolve().parents[1] / "sql" / "cube_market_daily.sql"
 CUBE = "gold.cube_market_daily"
-# Colonnes lues par le cube ; tables créées vides si le modèle n'a pas encore tourné (première installation).
+# Colonnes lues par le cube ; tables créées vides si le modèle ou le flux n'a pas encore tourné (première installation).
 ML_TABLES = {
     "gold.predictions_vol_shock": "symbol string, exchange string, minute timestamp, proba double, "
                                   "alert_level string, model_version string, mlflow_run_id string, "
                                   "_gold_ts timestamp, _pipeline_run_id string",
     "gold.anomalies": "symbol string, minute timestamp, cluster int, distance double, is_anomaly boolean, "
                       "_gold_ts timestamp, _pipeline_run_id string",
+    "gold.liquidations_1m": "symbol string, minute timestamp, long_liq_usd double, short_liq_usd double, "
+                            "liq_zscore double, cascade_flag boolean, layer_source string, _gold_ts timestamp, "
+                            "_pipeline_run_id string",
 }
 
 

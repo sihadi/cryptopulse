@@ -41,6 +41,13 @@ GBT_GRID = {"maxDepth": [4, 6], "maxIter": [50, 100], "stepSize": [0.05, 0.1]}
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# MLflow 3.18 copie le modèle Spark vers le local via le système de fichiers par défaut de Hadoop : avec
+# `MLFLOW_DFS_TMP=s3a://...` (chemin partagé du cluster) et `fs.defaultFS=file:///`, `copyToLocalFile` échoue
+# (« Wrong FS: s3a://..., expected: file:/// »). Le dossier temporaire local du driver suffit : le serveur
+# MLflow (artefacts servis par proxy) se charge ensuite de l'upload vers SeaweedFS. La variable
+# `MLFLOW_DFS_TMP` reste utilisée par `scoring_stream.py` pour recopier le modèle téléchargé sur S3.
+LOG_MODEL_TMPDIR = os.environ.get("MLFLOW_LOG_MODEL_TMP", "/tmp/mlflow_spark")
+
 
 def git_commit(root: Path = ROOT) -> str:
     """Commit courant lu dans .git (le conteneur n'a pas forcément le binaire git)."""
@@ -247,7 +254,7 @@ def train(spark, features_table: str = FEATURES_TABLE, max_rows: int | None = No
         if register:
             pipeline = PipelineModel(stages=[*prep.stages, fitted[best]])
             info = mlflow.spark.log_model(pipeline, artifact_path="model", registered_model_name=MODEL_NAME,
-                                          dfs_tmpdir=os.environ.get("MLFLOW_DFS_TMP"))
+                                          dfs_tmpdir=LOG_MODEL_TMPDIR)
         for d in (tr, va, te, tr2, va2, te2):
             d.unpersist()
 

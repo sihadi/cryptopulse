@@ -65,6 +65,14 @@ down: .env ## Arrête tout (les volumes sont conservés)
 status: .env ## État de santé de chaque service (code retour 1 si un service n'est pas sain)
 	$(PY) scripts/status.py $(ALL_PROFILES)
 
+gov-status: .env ## État de santé des services de gouvernance (profil gov)
+	$(PY) scripts/status.py --profile gov
+
+om-ingest: .env ## P8 : demarre OpenMetadata et lance les workflows d'ingestion de gouvernance (un coup)
+	$(DC) --profile gov up -d --no-build --wait openmetadata-db openmetadata-opensearch openmetadata-server
+	$(DC) --profile gov run --rm --no-deps openmetadata-ingestion
+	@echo ">>> ingestion OpenMetadata terminee ; consulter http://localhost:8585"
+
 versions: .env ## Versions réellement exécutées vs versions épinglées (versions.yaml)
 	$(PY) scripts/versions.py
 

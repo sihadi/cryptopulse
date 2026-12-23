@@ -25,6 +25,11 @@ from cryptopulse.transforms.gold_market import OHLCV_KEYS, ohlcv_1m, reconciliat
 
 OHLCV, REPORT = "gold.ohlcv_1m", "gold.reconciliation_report"
 BATCH_MARKETS = {"exchange": "binance", "market": "spot"}  # ce que couvrent les archives Binance
+OHLCV_SCHEMA = (
+    "symbol string, exchange string, asset_class string, minute timestamp, open double, high double, "
+    "low double, close double, volume double, quote_volume double, trades bigint, vwap double, "
+    "taker_buy_ratio double, layer_source string, _gold_ts timestamp, _pipeline_run_id string"
+)
 
 
 def day_range(day: date):
@@ -45,8 +50,10 @@ def run(spark, day: date, run_id: str, symbols: list[str]) -> dict:
         & (F.col("market") == BATCH_MARKETS["market"]) & F.col("symbol").isin(*symbols))
     batch = ohlcv_1m(trades, "batch", run_id).persist()
     try:
-        speed = spark.table(OHLCV).where((F.col("minute") >= start) & (F.col("minute") < end)
-                                         & (F.col("layer_source") == "speed")).join(
+        # Première installation sans flux : `gold.ohlcv_1m` n'existe pas encore, le speed layer est vide.
+        speed_all = spark.table(OHLCV) if spark.catalog.tableExists(OHLCV) else spark.createDataFrame([], OHLCV_SCHEMA)
+        speed = speed_all.where((F.col("minute") >= start) & (F.col("minute") < end)
+                                & (F.col("layer_source") == "speed")).join(
             batch.select("symbol", "exchange").distinct(), ["symbol", "exchange"])
         n_speed = speed.count()
         report = reconciliation_report(speed, batch, day, run_id)

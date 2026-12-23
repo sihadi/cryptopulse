@@ -693,6 +693,105 @@ services:
       start_period: 600s
       start_interval: 5s
 
+  # ------------------------------------------------------------------ gov : catalogue et lignage (P8)
+  openmetadata-db:
+    # MySQL 8 stocke les métadonnées OpenMetadata (tables, topics, dashboards, lignage, tags).
+    image: mysql:8.0
+    profiles: [gov]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      MYSQL_ROOT_PASSWORD: ${OPENMETADATA_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: openmetadata
+      MYSQL_USER: ${OPENMETADATA_DB_USER}
+      MYSQL_PASSWORD: ${OPENMETADATA_DB_PASSWORD}
+    command: ["--default-authentication-plugin=mysql_native_password"]
+    volumes:
+      - openmetadata-db-data:/var/lib/mysql
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${OPENMETADATA_DB_USER}", "-p${OPENMETADATA_DB_PASSWORD}"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+      start_interval: 5s
+
+  openmetadata-opensearch:
+    # Index de recherche OpenMetadata (recherche des actifs, tags, glossaire).
+    image: opensearchproject/opensearch:2.17.0
+    profiles: [gov]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - openmetadata-opensearch-data:/usr/share/opensearch/data
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+      start_interval: 5s
+
+  openmetadata-server:
+    # Serveur OpenMetadata 2.1.x : catalogue, glossaire, tags, propriétaire par table, UI sur :8585.
+    image: openmetadata/server:2.1.2
+    profiles: [gov]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      openmetadata-db: { condition: service_healthy }
+      openmetadata-opensearch: { condition: service_healthy }
+    environment:
+      DB_DRIVER_CLASS: com.mysql.cj.jdbc.Driver
+      DB_HOST: openmetadata-db
+      DB_PORT: "3306"
+      OM_DATABASE: openmetadata
+      DB_USER: ${OPENMETADATA_DB_USER}
+      DB_USER_PASSWORD: ${OPENMETADATA_DB_PASSWORD}
+      SEARCH_TYPE: opensearch
+      ELASTICSEARCH_HOST: openmetadata-opensearch
+      ELASTICSEARCH_PORT: "9200"
+      ELASTICSEARCH_SCHEME: http
+      AUTHORIZATION_ENABLED: "false"
+      AUTHORIZER_CLASS_NAME: org.openmetadata.service.security.DefaultAuthorizer
+      JWT_TOKEN: ${OPENMETADATA_JWT_TOKEN}
+      LOG_LEVEL: INFO
+    ports:
+      - "8585:8585"   # UI OpenMetadata (interne au réseau Docker ; exposée pour la consultation manuelle)
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8585/api/v1/system/health > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 300s
+      start_interval: 5s
+
+  openmetadata-ingestion:
+    # Lance une fois les workflows d'ingestion de gouvernance (Kafka, Trino, PostgreSQL, Airflow, MLflow,
+    # Superset) définis dans governance/openmetadata/ingestion/. S'arrête à la fin.
+    build:
+      context: .
+      dockerfile: docker/openmetadata/Dockerfile
+    profiles: [gov]
+    image: cryptopulse/openmetadata-ingestion:0.1.0
+    depends_on:
+      openmetadata-server: { condition: service_healthy }
+    environment:
+      OPENMETADATA_SERVER_URL: http://openmetadata-server:8585/api
+      OPENMETADATA_JWT_TOKEN: ${OPENMETADATA_JWT_TOKEN}
+    volumes:
+      - ./governance/openmetadata:/opt/cryptopulse/governance/openmetadata:ro
+    restart: "no"
+    entrypoint: ["sh", "-c", "for f in /opt/cryptopulse/governance/openmetadata/ingestion/*.yml; do echo \">>> ingestion $$f\"; metadata ingest -c \"$$f\" || exit 1; done"]
+    mem_limit: 1g
+
   # ------------------------------------------------------------------ orchestration : Airflow 3.4 (P6)
   airflow-init:
     <<: *airflow-common
@@ -757,3 +856,5 @@ volumes:
   kafka-data:
   pg-data:
   seaweed-data:
+  openmetadata-db-data:
+  openmetadata-opensearch-data:

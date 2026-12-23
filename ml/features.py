@@ -133,9 +133,17 @@ def history_ohlcv(spark, run_id: str) -> DataFrame:
     """Historique d'entraînement : klines 1 min des archives (Bronze batch) + bougies Gold des jours non couverts."""
     from cryptopulse.transforms.gold_market import OHLCV_COLUMNS, OHLCV_KEYS, ohlcv_from_klines
 
-    klines = ohlcv_from_klines(
-        spark.table("bronze.batch_binance_klines").where(F.col("symbol").isin(*TRAIN_SYMBOLS)), run_id).where(
-        F.col("minute") >= F.date_sub(F.current_date(), HISTORY_DAYS))
+    ohlcv_schema = (
+        "symbol string, exchange string, asset_class string, minute timestamp, open double, high double, "
+        "low double, close double, volume double, quote_volume double, trades bigint, vwap double, "
+        "taker_buy_ratio double, layer_source string, _gold_ts timestamp, _pipeline_run_id string"
+    )
+    if spark.catalog.tableExists("bronze.batch_binance_klines"):
+        klines = ohlcv_from_klines(
+            spark.table("bronze.batch_binance_klines").where(F.col("symbol").isin(*TRAIN_SYMBOLS)), run_id).where(
+            F.col("minute") >= F.date_sub(F.current_date(), HISTORY_DAYS))
+    else:
+        klines = spark.createDataFrame([], ohlcv_schema)
     if spark.catalog.tableExists("gold.ohlcv_1m"):
         gold = spark.table("gold.ohlcv_1m").where(
             F.col("symbol").isin(*TRAIN_SYMBOLS) & (F.col("exchange") == "binance")).select(*OHLCV_COLUMNS)
