@@ -20,8 +20,8 @@ import sys
 from datetime import UTC, datetime
 
 import psycopg
-from pyspark.sql import SparkSession
 
+from cryptopulse.config import get_spark
 from cryptopulse.privacy import pseudonym
 from cryptopulse.vault import connect as vault_connect
 from cryptopulse.vault import shred
@@ -36,26 +36,15 @@ TABLES_BY_CLIENT = [
     ("gold.client_risk", "client_pseudo_id"),
 ]
 
-AUDIT_DDL = """
-CREATE TABLE IF NOT EXISTS ops.rgpd_audit (
-    request_id   INT,
-    client_id    INT,
-    client_pseudo_id STRING,
-    action       STRING,
-    detail       STRING,
-    executed_at  TIMESTAMP
-)
-"""
-
 REQUESTS_DDL = """
 CREATE TABLE IF NOT EXISTS public.rgpd_requests (
     id            SERIAL PRIMARY KEY,
     client_id     INT NOT NULL,
-    request_type  STRING NOT NULL DEFAULT 'erasure',
-    status        STRING NOT NULL DEFAULT 'pending',
+    request_type  TEXT NOT NULL DEFAULT 'erasure',
+    status        TEXT NOT NULL DEFAULT 'pending',
     requested_at  TIMESTAMP NOT NULL DEFAULT now(),
     processed_at  TIMESTAMP,
-    detail        STRING
+    detail        TEXT
 )
 """
 
@@ -73,9 +62,7 @@ def pg_conn():
 
 def ensure_schemas(conn) -> None:
     with conn.cursor() as cur:
-        cur.execute("CREATE SCHEMA IF NOT EXISTS ops;")
         cur.execute(REQUESTS_DDL)
-        cur.execute(AUDIT_DDL)
     conn.commit()
 
 
@@ -145,12 +132,8 @@ def main(argv=None) -> int:
         print("[erasure] ERREUR : PSEUDO_SECRET non configure (valeur change-me interdite).", file=sys.stderr)
         return 2
 
-    spark = (
-        SparkSession.builder.master(os.environ.get("SPARK_MASTER_URL", "local[*]"))
-        .appName("cryptopulse-rgpd-erasure")
-        .config("spark.sql.session.timeZone", "UTC")
-        .getOrCreate()
-    )
+    # Session du projet : extensions Delta, métastore Hive et S3A (DELETE / VACUUM sur les tables Delta).
+    spark = get_spark("cryptopulse-rgpd-erasure", master=os.environ.get("SPARK_MASTER_URL", "local[2]"))
 
     conn = pg_conn()
     ensure_schemas(conn)

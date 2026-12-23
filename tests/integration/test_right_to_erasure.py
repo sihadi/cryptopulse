@@ -4,6 +4,8 @@ Test d'integration contre Postgres (vault + rgpd_requests) et Spark (Delta Silve
 Marque `integration` : saute si le socle n'est pas demarre ou si pyspark/psycopg absent.
 """
 
+import os
+
 import pytest
 
 pytest.importorskip("pyspark")
@@ -19,11 +21,11 @@ from cryptopulse.vault import connect as vault_connect
 from cryptopulse.vault import shred
 
 POSTGRES = dict(
-    host="postgres",
-    port=5432,
-    dbname="cryptopulse_invest",
-    user="cryptopulse",
-    password="change-me-postgres",
+    host=os.environ.get("POSTGRES_HOST", "postgres"),
+    port=int(os.environ.get("POSTGRES_PORT", "5432")),
+    dbname=os.environ.get("POSTGRES_DB", "cryptopulse_invest"),
+    user=os.environ.get("POSTGRES_USER", "cryptopulse"),
+    password=os.environ.get("POSTGRES_PASSWORD", ""),
 )
 
 
@@ -59,9 +61,9 @@ def test_right_to_erasure(spark_local: SparkSession):
                         (client_id, bytes(range(32))))
             cur.execute("""
                 CREATE TABLE IF NOT EXISTS public.rgpd_requests (
-                    id SERIAL PRIMARY KEY, client_id INT NOT NULL, request_type STRING NOT NULL DEFAULT 'erasure',
-                    status STRING NOT NULL DEFAULT 'pending', requested_at TIMESTAMP NOT NULL DEFAULT now(),
-                    processed_at TIMESTAMP, detail STRING
+                    id SERIAL PRIMARY KEY, client_id INT NOT NULL, request_type TEXT NOT NULL DEFAULT 'erasure',
+                    status TEXT NOT NULL DEFAULT 'pending', requested_at TIMESTAMP NOT NULL DEFAULT now(),
+                    processed_at TIMESTAMP, detail TEXT
                 );
             """)
             cur.execute("INSERT INTO public.rgpd_requests (client_id, status) VALUES (%s, 'pending') RETURNING id",

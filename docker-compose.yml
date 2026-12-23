@@ -513,6 +513,8 @@ services:
       - "8085:8080"   # UI Trino
     volumes:
       - ./conf/trino/catalog:/etc/trino/catalog:ro
+      - ./conf/trino/rules:/etc/trino/rules:ro
+      - ./conf/trino/access-control.properties:/etc/trino/access-control.properties:ro
     mem_limit: 2g
     healthcheck:
       test: ["CMD", "/usr/lib/trino/bin/health-check"]
@@ -786,10 +788,13 @@ services:
     environment:
       OPENMETADATA_SERVER_URL: http://openmetadata-server:8585/api
       OPENMETADATA_JWT_TOKEN: ${OPENMETADATA_JWT_TOKEN}
+    env_file: [.env]
     volumes:
       - ./governance/openmetadata:/opt/cryptopulse/governance/openmetadata:ro
+      - ./scripts/om_ingest.py:/opt/cryptopulse/scripts/om_ingest.py:ro
     restart: "no"
-    entrypoint: ["sh", "-c", "for f in /opt/cryptopulse/governance/openmetadata/ingestion/*.yml; do echo \">>> ingestion $$f\"; metadata ingest -c \"$$f\" || exit 1; done"]
+    # om_ingest.py remplace les ${VAR} des workflows par les valeurs du .env, puis lance `metadata ingest`.
+    entrypoint: ["python", "/opt/cryptopulse/scripts/om_ingest.py"]
     mem_limit: 1g
 
   # ------------------------------------------------------------------ orchestration : Airflow 3.4 (P6)

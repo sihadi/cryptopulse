@@ -1,7 +1,62 @@
-[
-  {"type": "allow",  "user": "admin",  "catalog": "*", "schema": "*", "table": "*"},
-  {"type": "reject", "user": "analyst", "catalog": "delta", "schema": "silver", "table": "clients"},
-  {"type": "reject", "user": "analyst", "catalog": "delta", "schema": "vault",   "table": "*"},
-  {"type": "allow",  "user": "analyst", "catalog": "delta", "schema": "gold",   "table": "*"},
-  {"type": "reject", "user": "analyst", "catalog": "*",  "schema": "*",        "table": "*"}
-]
+{
+  "catalogs": [
+    {
+      "user": "analyst",
+      "catalog": "(delta|system)",
+      "allow": "read-only"
+    },
+    {
+      "user": "analyst",
+      "catalog": ".*",
+      "allow": "none"
+    },
+    {
+      "catalog": ".*",
+      "allow": "all"
+    }
+  ],
+  "tables": [
+    {
+      "user": "analyst",
+      "catalog": "delta",
+      "schema": "silver",
+      "table": "clients",
+      "privileges": []
+    },
+    {
+      "user": "analyst",
+      "catalog": "delta",
+      "schema": "vault",
+      "privileges": []
+    },
+    {
+      "user": "analyst",
+      "catalog": "delta",
+      "schema": "gold",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "analyst",
+      "catalog": "system",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "analyst",
+      "privileges": []
+    },
+    {
+      "privileges": [
+        "SELECT",
+        "INSERT",
+        "DELETE",
+        "UPDATE",
+        "OWNERSHIP",
+        "GRANT_SELECT"
+      ]
+    }
+  ]
+}
