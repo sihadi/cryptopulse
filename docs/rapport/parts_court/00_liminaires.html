@@ -1,0 +1,56 @@
+<section class="gcover">
+  <img class="glogo" src="../../webapp/static/logo.svg" alt="">
+  <svg class="rings" viewBox="0 0 200 200"><g fill="none" stroke="#c9f24b" stroke-width="1.2"><circle cx="100" cy="100" r="30"/><circle cx="100" cy="100" r="50"/><circle cx="100" cy="100" r="70"/><circle cx="100" cy="100" r="90"/></g></svg>
+  <div class="school"><img src="images/logo_emsi.png" alt="EMSI"><span>École Marocaine des Sciences de l'Ingénieur<br>Filière 5IAD · Processus décisionnel en Big Data</span></div>
+  <div class="kind">Rapport de projet</div>
+  <div class="title">CryptoPulse</div>
+  <div class="subtitle">Plateforme décisionnelle Big Data de bout en bout pour les marchés crypto et l'or</div>
+  <div class="q">« Quels actifs (crypto ou or) vont subir un choc de volatilité dans les 15 prochaines minutes, et quels clients y sont trop exposés ? »</div>
+  <div class="meta">
+    <div><b>Réalisé par</b>Aya Sihadi<br>Youssef Abdelmounim<br>Jihane Tahrane</div>
+    <div><b>Encadré par</b>Pr. Lamiaa Karim</div>
+    <div><b>Année universitaire</b>2026 – 2027</div>
+    <div><b>Dépôt</b>github.com/sihadi/cryptopulse</div>
+  </div>
+</section>
+
+<section class="front">
+<h1 class="nonum">Remerciements</h1>
+<p>Nous adressons nos plus vifs remerciements à notre professeure, <b>Madame Lamiaa Karim</b>, pour la qualité de son enseignement du module « Processus décisionnel en Big Data », pour la clarté du cahier des charges qu'elle nous a confié et pour la liberté qu'elle nous a laissée dans les choix d'architecture. Ses exigences — une plateforme réellement déployable, des versions épinglées, une traçabilité complète et une validation à chaque étape — nous ont obligés à travailler comme on le ferait en entreprise, et c'est précisément ce qui fait la valeur de ce projet.</p>
+<p>Nous remercions également l'ensemble du corps enseignant de l'EMSI et de la filière 5IAD pour les bases solides qu'il nous a transmises en traitement distribué, en bases de données, en apprentissage automatique et en gouvernance des données, sans lesquelles un projet de cette ampleur n'aurait pas été envisageable.</p>
+<p>Nos remerciements vont aussi aux communautés open source d'Apache Spark, Kafka, Airflow, Superset, NiFi, de Delta Lake, Trino, Grafana, MLflow, SeaweedFS et Great Expectations : toute la plateforme repose sur leur travail, et leur documentation a été notre première ressource.</p>
+<p>Enfin, nous remercions nos familles et nos camarades pour leur soutien et leur patience pendant les longues heures de mise au point, de tests et de reprises après incident qu'a demandées ce projet.</p>
+<p class="sign">Aya Sihadi, Youssef Abdelmounim et Jihane Tahrane</p>
+</section>
+
+<section class="front abstract">
+<h1 class="nonum">Résumé</h1>
+<p>Les marchés des crypto-actifs fonctionnent en continu et connaissent des épisodes de volatilité brutaux, souvent amplifiés par des cascades de liquidations sur les marchés à terme. Dans le même temps, l'or s'échange désormais sous forme tokenisée (PAXG) et de contrats perpétuels (XAUUSDT) sur les mêmes plateformes que le bitcoin. Ce projet, <b>CryptoPulse</b>, construit une plateforme décisionnelle de bout en bout qui répond à une question métier précise : <i>quels actifs vont subir un choc de volatilité dans les 15 prochaines minutes, et quels clients y sont trop exposés ?</i></p>
+<p>La plateforme ingère en continu des données de marché réelles (WebSocket Binance, Coinbase, Kraken et mempool.space ; API REST pour l'or spot et le sentiment ; capture de changements Debezium sur une base clients simulée) et des archives historiques (Binance, Dukascopy). Les flux transitent par <b>Apache Kafka</b> et sont stockés dans un lakehouse <b>Delta Lake</b> sur un stockage objet S3 (<b>SeaweedFS</b>), organisé en médaillon Bronze / Silver / Gold et catalogué par un <b>Hive Metastore</b>. Le traitement suit une <b>architecture Lambda</b> : <b>Spark 4.2 Structured Streaming</b> pour la couche speed, Spark batch pour la couche batch, les deux appelant une seule bibliothèque de transformations et étant réconciliés dans Gold. La qualité est contrôlée par <b>Great Expectations</b> à l'entrée de Silver, avec mise en quarantaine des lignes rejetées.</p>
+<p>Sur cette base, un cube Spark SQL et des vues <b>Trino</b> alimentent quatre tableaux de bord <b>Superset</b>, tandis que <b>Grafana</b> et <b>Prometheus</b> assurent le suivi temps réel et l'alerte. Un modèle <b>Spark ML</b> (gradient boosting) prédit le choc de volatilité à 15 minutes ; ses expériences et son registre sont suivis dans <b>MLflow</b>. <b>Apache Airflow 3</b> orchestre la chaîne quotidienne, et la conformité au RGPD repose sur la pseudonymisation HMAC, le chiffrement AES-GCM par client et l'effacement par destruction de clé. Une application web complète la restitution.</p>
+<p>Le modèle retenu atteint une AUC-PR de 0,193 sur le jeu de test, contre 0,189 pour une règle de référence ; l'ablation montre que les variables liées à l'or n'améliorent pas la prédiction sur l'historique disponible. Le rapport présente l'architecture, la pile technologique, la réalisation par phases, les résultats obtenus et les limites rencontrées sur un ordinateur portable de 16 Go.</p>
+<p class="kw"><b>Mots-clés :</b> Big Data, architecture Lambda, lakehouse, Delta Lake, Apache Spark, Kafka, Structured Streaming, Great Expectations, Spark ML, MLflow, Airflow, Trino, Superset, Grafana, RGPD, crypto-actifs, or.</p>
+
+</section>
+
+<section class="front abstract">
+<h1 class="nonum">Abstract</h1>
+<p>Crypto-asset markets trade around the clock and go through sudden volatility bursts, often amplified by liquidation cascades on futures markets, while gold is now traded as a token (PAXG) and as perpetual contracts (XAUUSDT) on the same venues as bitcoin. <b>CryptoPulse</b> is an end-to-end decision platform that answers one business question: <i>which assets will experience a volatility shock within the next 15 minutes, and which clients are over-exposed to them?</i></p>
+<p>The platform continuously ingests real market data (WebSocket, REST and change data capture) and historical archives through Apache Kafka into a Delta Lake lakehouse on S3-compatible storage (SeaweedFS), organised as a Bronze / Silver / Gold medallion. Processing follows a Lambda architecture built on Spark 4.2 (Structured Streaming and batch) sharing a single transformation library, with data quality enforced by Great Expectations. A Spark SQL cube and Trino views feed Superset dashboards, Grafana and Prometheus provide real-time monitoring and alerting, a Spark ML gradient-boosted model tracked in MLflow predicts volatility shocks, Airflow 3 orchestrates the daily pipeline, and GDPR compliance relies on HMAC pseudonymisation, per-client AES-GCM encryption and crypto-shredding. The selected model reaches a test AUC-PR of 0.193 against 0.189 for a rule-based baseline; an ablation study shows that gold-related features do not improve the prediction on the available history.</p>
+<p class="kw"><b>Keywords:</b> Big Data, Lambda architecture, lakehouse, Delta Lake, Apache Spark, Kafka, data quality, Spark ML, MLflow, Airflow, Trino, Superset, Grafana, GDPR.</p>
+</section>
+
+<section class="toc">
+<h1 class="nonum">Table des matières</h1>
+<!--TOC-->
+</section>
+
+<section class="toc lof">
+<h1 class="nonum">Liste des figures</h1>
+<!--LOF-->
+</section>
+
+<section class="toc lof">
+<h1 class="nonum">Liste des tableaux</h1>
+<!--LOT-->
+</section>

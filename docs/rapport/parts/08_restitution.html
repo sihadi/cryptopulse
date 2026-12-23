@@ -23,12 +23,10 @@
 <figure><img class="shot h140" src="images/superset_risque.png" alt="Superset risque clients"></figure>
 <div class="cap fig">Superset — tableau de bord « Risque clients » : VaR 95 % à un jour, exposition par actif, top 20</div>
 <p>Le tableau de bord <i>Risque clients</i> répond à la seconde moitié de la question métier : quels clients sont trop exposés ? La VaR 95 % à un jour est calculée par simulation historique sur les 250 derniers rendements journaliers de chaque actif, appliqués aux positions du client. Les clients n'y apparaissent que sous leur pseudonyme.</p>
-<div class="pair">
-<figure><div class="ph" style="height:70mm"><b>Emplacement de capture</b>Superset — « Or numérique ? » : onces d'or par bitcoin, corrélation BTC / or sur 24 h, primes du PAXG et du XAUUSDT<small>À insérer : images/superset_or.png</small></div></figure>
-<figure><div class="ph" style="height:70mm"><b>Emplacement de capture</b>Superset — « Qualité du modèle » : AUC-PR par modèle, prédictions et résultat observé, réconciliation<small>À insérer : images/superset_modele.png</small></div></figure>
-</div>
-<div class="cap fig">Superset — tableaux de bord « Or numérique ? » et « Qualité du modèle »</div>
 
+
+<div class="pair"><figure><img class="shot" src="images/superset_or_numerique.png" alt=""></figure><figure><img class="shot" src="images/superset_qualite_modele.png" alt=""></figure></div>
+<div class="cap fig">Superset — tableaux de bord « Or numérique ? » (prix de l'once PAXG et XAUUSDT, bitcoin, corrélation sur 24 h, prime du PAXG) et « Qualité du modèle » (AUC-PR par modèle, prédictions confrontées au résultat observé)</div>
 <h2>Supervision temps réel avec Grafana</h2>
 <p>Grafana est entièrement provisionné en code : à son démarrage, il charge ses deux sources (Prometheus et PostgreSQL <code>serving</code>), ses deux tableaux de bord et ses sept règles d'alerte. Les panneaux métier se rafraîchissent toutes les 5 secondes.</p>
 <figure><img class="shot h140" src="images/grafana_marches.png" alt="Grafana marchés"></figure>

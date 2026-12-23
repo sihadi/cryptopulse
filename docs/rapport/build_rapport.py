@@ -5,7 +5,10 @@ figures et de tableaux, puis imprime le document avec Chromium (Playwright, cana
 Les numéros de page sont relevés dans un premier PDF (marqueurs invisibles lus par PyMuPDF), puis
 reportés dans le sommaire ; on recommence tant qu'ils changent.
 
-Usage : python docs/rapport/build_rapport.py [--channel chrome]
+Usage : python docs/rapport/build_rapport.py [--channel chrome] [--court]
+
+--court construit la version synthétique (parties de docs/rapport/parts_court/,
+sortie rapport_cryptopulse_court.pdf).
 """
 
 from __future__ import annotations
@@ -139,10 +142,14 @@ def find_pages(pdf: bytes) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--channel", default="msedge")
+    ap.add_argument("--court", action="store_true", help="version synthétique (parts_court/)")
     args = ap.parse_args()
+    global OUT
+    if args.court:
+        OUT = ROOT / "rapport_cryptopulse_court.pdf"
 
     template = (ROOT / "template.html").read_bytes().decode("utf-8")
-    parts = sorted((ROOT / "parts").glob("*.html"))
+    parts = sorted((ROOT / ("parts_court" if args.court else "parts")).glob("*.html"))
     body = "\n".join(p.read_bytes().decode("utf-8") for p in parts)
     body, toc, figs, tabs = number(body)
     doc = template.replace("<!--BODY-->", body)
@@ -171,7 +178,7 @@ def main() -> None:
     # PyMuPDF garde les liens internes de Chromium (table des matières cliquable) ; on masque le numéro
     # de page des deux pages de garde et on ajoute les signets du PDF.
     doc = fitz.open(stream=pdf, filetype="pdf")
-    for i in (0, 1):
+    for i in ((0,) if args.court else (0, 1)):
         r = doc[i].rect
         doc[i].draw_rect(fitz.Rect(0, r.height - 20 * 72 / 25.4, r.width, r.height), color=None, fill=(1, 1, 1))
     outline = [[level, (f"{num} " if num else "") + strip_tags(text), pages[k]] for level, num, text, k in toc]

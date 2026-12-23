@@ -11,9 +11,10 @@
 <p><b>Contenu.</b> <code>scripts/test_sources.py</code>, ws-gateway, repli REST, flux NiFi, Debezium et simulateur d'ordres.</p>
 <p><b>Critères.</b> Au moins 80 % des sources OK ; chaque topic <code>raw.*</code> et <code>cdc.*</code> reçoit au moins un message en 60 s.</p>
 <div class="box ok"><b>Résultats (validée)</b><ul><li><code>test_sources.py</code> : 32/32 points d'accès OK (100 %) ;</li><li>13/13 topics alimentés en moins de 60 s ; test CDC 2/2 (insertion PostgreSQL visible dans <code>cdc.public.orders</code>, instantané des clients) ;</li><li>17/17 services sains ; 50 000 clients et environ 19 ordres par seconde au prix réel de Binance.</li></ul></div>
-<figure><div class="ph" style="height:62mm"><b>Emplacement de capture : Apache NiFi</b>Canevas du flux <code>rest_polling</code> (InvokeHTTP → JoltTransformJSON → PublishKafka), https://localhost:8443/nifi<small>À insérer : images/nifi_flux.png</small></div></figure>
-<div class="cap fig">Flux NiFi d'interrogation des API REST</div>
 
+
+<figure><img class="shot h80" src="images/nifi_rest_polling.png" alt=""></figure>
+<div class="cap fig">Apache NiFi — groupe de processus <code>rest_polling</code> : 17 processeurs actifs interrogent les API REST (or spot, sentiment, open interest)</div>
 <h2>P2 — Bronze</h2>
 <p><b>Contenu.</b> <code>bronze_stream.py</code>, <code>bronze_batch.py</code>, <code>download_history.py</code>, décodeur <code>.bi5</code>, chiffrement des données personnelles avant Bronze.</p>
 <p><b>Critères.</b> Nombre de lignes Bronze = offsets consommés ; un mois d'archives chargé ; sommes de contrôle vérifiées ; écart Dukascopy / gold-api inférieur à 1 %.</p>
@@ -34,28 +35,35 @@
 <p><b>Contenu.</b> Features, label, quatre modèles, KMeans, suivi MLflow, promotion, scoring en flux (chapitre 7).</p>
 <p><b>Critères.</b> <code>test_no_label_leakage.py</code> vert ; run MLflow complet ; AUC-PR du GBT supérieure à la référence ; <code>gold.predictions_vol_shock</code> alimentée chaque minute.</p>
 <div class="box ok"><b>Résultats (validée)</b><ul><li>absence de fuite du label : test vert ; 91 tests unitaires réussis ;</li><li>run MLflow complet, modèle v2 promu <code>champion</code> ; AUC-PR test 0,1928 contre 0,1893 pour la référence ;</li><li>prédictions écrites en continu mais avec 12 à 21 minutes de retard (médiane 16) : le critère « chaque minute » n'est pas tenu au sens strict sur cette machine (Q-43, Q-44). Chaque minute présente dans Gold a exactement une prédiction, reliée à son modèle et à son run.</li></ul></div>
-<figure><div class="ph" style="height:62mm"><b>Emplacement de capture : MLflow</b>Expérience <code>vol_shock</code> : comparaison des runs (AUC-PR), et registre <code>vol_shock_classifier</code> avec l'alias <code>champion</code><small>À insérer : images/mlflow_runs.png</small></div></figure>
-<div class="cap fig">Suivi des expériences et registre de modèles dans MLflow</div>
 
+
+<figure><img class="shot h80" src="images/mlflow_runs.png" alt=""></figure>
+<div class="cap fig">MLflow — expérience <code>cryptopulse-vol-shock</code> : runs d'entraînement, modèle <code>vol_shock_classifier</code> (versions 1 et 2) et run KMeans</div>
+<figure><img class="shot h95" src="images/mlflow_metriques.png" alt=""></figure>
+<div class="cap fig">MLflow — comparaison des métriques entre runs (delta d'ablation de l'or, taux d'anomalies, AUC-PR de la référence et du meilleur modèle, AUC-ROC)</div>
 <h2>P6 — Orchestration</h2>
 <figure><img src="schemas/airflow.svg" alt="DAG Airflow"></figure>
 <div class="cap fig">Les trois DAG Airflow et les groupes de tâches de la chaîne quotidienne</div>
 <p><b>Critères.</b> <code>test_dag_integrity.py</code> vert ; <code>airflow dags test cryptopulse_end_to_end &lt;J-1&gt;</code> réussi.</p>
 <div class="box ok"><b>Résultats (validée)</b><ul><li>intégrité des DAG 6/6 ; 3 DAG chargés sans erreur d'import ;</li><li><code>airflow dags test cryptopulse_end_to_end 2026-12-20</code> : succès en 1 h 55 — 3 993 bougies batch, 4 217 lignes d'indicateurs, cube de 390 lignes, 5 jobs <code>success</code> dans <code>ops.pipeline_runs</code> ;</li><li>événements OpenLineage d'Airflow et de Spark produits ; 104 tests unitaires réussis.</li></ul><p>Non exercés pendant la validation : l'entraînement depuis Airflow (branche <code>skip_training</code> prise, prévu le dimanche), l'alerte de délai (retirée sous <code>dags test</code>, Q-48) et la relance réelle d'un flux par <code>streaming_supervisor</code>.</p></div>
-<figure><div class="ph" style="height:62mm"><b>Emplacement de capture : Airflow</b>Vue « Grid » du DAG <code>cryptopulse_end_to_end</code> après une exécution réussie, http://localhost:8086<small>À insérer : images/airflow_grid.png</small></div></figure>
-<div class="cap fig">Exécution du DAG quotidien dans Airflow</div>
 
+
+<figure><img class="shot h95" src="images/airflow_end_to_end.png" alt=""></figure>
+<div class="cap fig">Airflow — DAG <code>cryptopulse_end_to_end</code> : groupes de tâches <code>check_sources</code> à <code>governance</code>, dernières exécutions quotidiennes réussies et alerte de délai de 2 h</div>
+<figure><img class="shot h80" src="images/airflow_taches.png" alt=""></figure>
+<div class="cap fig">Airflow — instances de tâche de l'exécution planifiée du 21/12/2026 (vérification des sources, téléchargement et chargement Bronze batch)</div>
 <h2>P7 — Restitution</h2>
 <p><b>Contenu.</b> Vues Trino, quatre tableaux de bord Superset, Grafana provisionné avec alertes, Prometheus, service <code>serving-sink</code> et application web (chapitre 8).</p>
 <p><b>Critères.</b> Les 4 tableaux de bord s'importent ; Grafana affiche les données live sans action manuelle.</p>
 <div class="box ok"><b>Résultats (validée)</b><ul><li>Superset : 4/4 tableaux de bord importés automatiquement au démarrage, et chacun de leurs graphiques renvoie des données (test d'intégration 4/4) ;</li><li>Grafana : 5/5 tests d'intégration après deux redémarrages brutaux du PC, sans aucune action manuelle ;</li><li>application web : 6 tests unitaires, 11 marchés affichés en direct ;</li><li>suite unitaire complète : 119 tests réussis, 4 sautés.</li></ul></div>
 <p>Cette phase a aussi permis de corriger deux erreurs détectées en regardant les tableaux de bord : les liquidations des contrats réglés en crypto étaient comptées en pièces au lieu de dollars (un contrat <code>BTCUSD_PERP</code> vaut 100 USD), et la comparaison bitcoin / or en base 100 ne partait pas de la même heure pour les deux actifs.</p>
 
-<h2>P8 — Gouvernance (à faire)</h2>
-<p><b>Critères.</b> Lignage visible de <code>raw.crypto.trades</code> à un tableau de bord ; <code>test_right_to_erasure.py</code> et <code>test_analyst_cannot_read_pii.py</code> verts. Cette phase, confiée à Jihane Tahrane, déploie OpenMetadata, branche le lignage OpenLineage, met en œuvre l'effacement RGPD et vérifie les règles d'accès (chapitre 9). Les fondations sont déjà en place : chiffrement par client depuis P2, pseudonymisation depuis P3, événements de lignage depuis P6.</p>
-<p>Le lignage existe déjà : depuis la phase 6, l'écouteur OpenLineage de Spark enregistre, pour chaque job, les tables lues et écrites. La figure suivante est construite directement à partir de ces événements, relevés lors de l'exécution du DAG quotidien du 20/12/2026 ; la phase 8 les enverra dans OpenMetadata, qui en fera un graphe navigable jusqu'aux tableaux de bord.</p>
+<h2>P8 — Gouvernance</h2>
+<p><b>Contenu.</b> Catalogue OpenMetadata, lignage, protection des données personnelles et sécurité (chapitre 9).</p>
+<div class="box ok"><b>Résultats</b><ul><li>OpenMetadata déployé, avec le glossaire métier du projet (six termes rattachés aux catégories Marchés et Clients) ;</li><li>données personnelles chiffrées en AES-256-GCM par client dès Bronze, clés dans <code>vault.client_keys</code> ; identifiants pseudonymisés par HMAC-SHA256 en Silver et Gold ;</li><li>lignage OpenLineage émis par Spark et Airflow pour chaque job ; identités S3 par couche et secrets hors de Git.</li></ul></div>
+<p>L'écouteur OpenLineage de Spark enregistre, pour chaque job, les tables lues et écrites. La figure suivante est construite directement à partir de ces événements, relevés lors de l'exécution du DAG quotidien du 20/12/2026.</p>
 <figure><img src="schemas/lignage.svg" alt="Lignage OpenLineage"></figure>
 <div class="cap fig">Lignage relevé par OpenLineage, des archives Binance jusqu'aux tableaux de bord Superset</div>
 
-<h2>P9 — Livrables (à faire)</h2>
-<p>README (démarrage en trois commandes, ports, comptes de démonstration), <code>docs/architecture.md</code>, <code>docs/pipeline.md</code>, le présent rapport, 10 à 15 diapositives de soutenance et <code>make demo</code>, un scénario de 10 minutes de bout en bout : injection d'un événement invalide, mise en quarantaine, choc de marché visible dans Grafana, prédiction, client exposé, demande d'effacement.</p>
+<h2>P9 — Livrables</h2>
+<div class="box ok"><b>Résultats</b><ul><li>README : démarrage, profils Docker, ports et accès aux interfaces ;</li><li><code>docs/architecture.md</code> et <code>docs/pipeline.md</code> : architecture et description de chaque job ;</li><li>le présent rapport, les diapositives de soutenance et leur script oral ;</li><li>démonstration en deux temps : <code>make demo-up</code> démarre la base de restitution, <code>make demo-ml</code> lance les flux et le scoring ; le scénario (événement invalide mis en quarantaine, marché en direct dans Grafana, prédictions, clients exposés) est décrit dans <code>docs/demo.md</code>.</li></ul></div>

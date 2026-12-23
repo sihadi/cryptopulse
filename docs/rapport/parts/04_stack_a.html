@@ -62,7 +62,7 @@
 <div class="tech"><div class="hd"><span class="nm">Schema Registry</span><span class="ver">8.1.0</span><span class="role">Contrat des messages</span></div>
 <dl>
 <dt>Principe</dt><dd>Le registre conserve les versions successives du schéma de chaque topic et vérifie la compatibilité d'un nouveau schéma avec les précédents, de sorte qu'un producteur ne puisse pas casser les consommateurs.</dd>
-<dt>Dans le projet</dt><dd>Le registre est déployé et sa version est contrôlée par <code>make versions</code>. L'enveloppe commune (<code>event_id</code>, <code>source</code>, <code>source_type</code>, <code>asset_class</code>, <code>symbol</code>, <code>event_type</code>, <code>event_ts</code>, <code>ingest_ts</code>, <code>payload</code>) est aujourd'hui définie et testée dans le code partagé (<code>cryptopulse/envelope.py</code>, <code>test_envelope.py</code>) ; son enregistrement dans le registre reste à faire. Le message brut de la source est conservé intact dans <code>payload</code>.</dd>
+<dt>Dans le projet</dt><dd>Le registre est déployé et sa version est contrôlée par <code>make versions</code>. L'enveloppe commune (<code>event_id</code>, <code>source</code>, <code>source_type</code>, <code>asset_class</code>, <code>symbol</code>, <code>event_type</code>, <code>event_ts</code>, <code>ingest_ts</code>, <code>payload</code>) est aujourd'hui définie et testée dans le code partagé (<code>cryptopulse/envelope.py</code>, <code>test_envelope.py</code>), et le registre est disponible pour les producteurs qui en ont besoin. Le message brut de la source est conservé intact dans <code>payload</code>.</dd>
 </dl></div>
 
 <h2>Stockage</h2>

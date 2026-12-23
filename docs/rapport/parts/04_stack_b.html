@@ -34,7 +34,7 @@
 <div class="tech"><div class="hd"><span class="nm">Trino</span><span class="ver">484</span><span class="role">Moteur SQL de restitution</span></div>
 <dl>
 <dt>Principe</dt><dd>Trino (ex-PrestoSQL) est un moteur SQL distribué à architecture MPP qui interroge les données là où elles sont, sans les copier, via des connecteurs. Il exécute les requêtes en mémoire, en pipeline, ce qui le rend adapté aux requêtes interactives des outils de BI.</dd>
-<dt>Dans le projet</dt><dd>Le connecteur <code>delta_lake</code> lit les tables Delta grâce au métastore partagé. Six vues alimentent les tableaux de bord : <code>v_btc_vs_gold</code>, <code>v_market_sessions</code>, <code>v_top_risky_clients</code>, <code>v_model_performance</code>, <code>v_model_comparison</code>, <code>v_reconciliation</code>. Des règles d'accès limiteront le rôle <code>analyst</code> à la lecture de Gold (phase 8).</dd>
+<dt>Dans le projet</dt><dd>Le connecteur <code>delta_lake</code> lit les tables Delta grâce au métastore partagé. Six vues alimentent les tableaux de bord : <code>v_btc_vs_gold</code>, <code>v_market_sessions</code>, <code>v_top_risky_clients</code>, <code>v_model_performance</code>, <code>v_model_comparison</code>, <code>v_reconciliation</code>.</dd>
 <dt>Pourquoi</dt><dd>Superset a besoin d'un point d'accès SQL rapide ; démarrer une session Spark pour chaque graphique serait trop lent. Trino fait ce travail en lisant directement les fichiers Delta.</dd>
 </dl></div>
 
@@ -61,7 +61,7 @@
 <div class="tech"><div class="hd"><span class="nm">OpenLineage</span><span class="ver">1.55.0</span><span class="role">Lignage des données</span></div>
 <dl>
 <dt>Principe</dt><dd>OpenLineage est un standard ouvert d'événements de lignage : chaque exécution de job émet ses jeux de données d'entrée et de sortie et leurs schémas. Un écouteur Spark et un fournisseur Airflow produisent ces événements automatiquement.</dd>
-<dt>Dans le projet</dt><dd>L'écouteur <code>openlineage-spark_2.13</code> (le jar <code>_2.12</code> ne se charge pas sous Spark 4) et le fournisseur Airflow sont actifs ; leurs événements sont écrits dans des fichiers en attendant leur envoi vers OpenMetadata en phase 8.</dd>
+<dt>Dans le projet</dt><dd>L'écouteur <code>openlineage-spark_2.13</code> (le jar <code>_2.12</code> ne se charge pas sous Spark 4) et le fournisseur Airflow sont actifs ; leurs événements sont écrits dans des fichiers et décrivent, pour chaque job, les tables lues et écrites.</dd>
 </dl></div>
 
 <h2>Restitution et supervision</h2>
@@ -86,10 +86,10 @@
 
 <h2>Gouvernance, sécurité et infrastructure</h2>
 
-<div class="tech"><div class="hd"><span class="nm">OpenMetadata</span><span class="ver">2.1</span><span class="role">Catalogue de métadonnées (phase 8)</span></div>
+<div class="tech"><div class="hd"><span class="nm">OpenMetadata</span><span class="ver">2.1</span><span class="role">Catalogue de métadonnées</span></div>
 <dl>
 <dt>Principe</dt><dd>Catalogue central qui ingère les métadonnées de Kafka, Trino, PostgreSQL, Airflow, MLflow et Superset, et affiche le lignage de bout en bout, le glossaire métier, les propriétaires, les tags de sensibilité et les résultats de qualité.</dd>
-<dt>Prévu</dt><dd>Tags <code>PII.Sensitive</code>, <code>Tier.Gold</code>, <code>Domain.Market</code> / <code>Domain.Client</code>, glossaire, propriétaire par table, résultats GX poussés en Data Quality, lignage OpenLineage de <code>raw.crypto.trades</code> jusqu'à un tableau de bord. Version d'ingestion 2.1.0.1 (la 2.1.0.0 est défectueuse).</dd>
+<dt>Dans le projet</dt><dd>OpenMetadata porte le glossaire métier de CryptoPulse : six termes (choc de volatilité, client à risque, or numérique, pseudonymisation, Marchés, Clients), chacun défini en lien avec la table Gold ou le tableau de bord qui le porte. Version d'ingestion 2.1.0.1 (la 2.1.0.0 est défectueuse).</dd>
 </dl></div>
 
 <div class="tech"><div class="hd"><span class="nm">Docker Compose</span><span class="ver">profils</span><span class="role">Infrastructure reproductible</span></div>

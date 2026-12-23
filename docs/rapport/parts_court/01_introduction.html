@@ -1,0 +1,59 @@
+<h1>Introduction et cahier des charges</h1>
+
+<h2>Contexte</h2>
+<p>Les marchés des crypto-actifs présentent trois caractéristiques qui en font un terrain idéal pour un projet Big Data. Ils fonctionnent <b>24 heures sur 24, 7 jours sur 7</b>, sans clôture ni séance d'ouverture. Ils produisent des <b>volumes considérables</b> : à elles seules, les transactions au comptant du bitcoin, de l'ether et du solana sur Binance représentent des centaines de messages par seconde, auxquels s'ajoutent le carnet d'ordres, les prix de référence des contrats à terme, les liquidations et les données de la blockchain. Enfin, leurs données sont <b>publiques et accessibles en temps réel</b> par WebSocket, ce qui permet de travailler sur des flux réels plutôt que sur des jeux de données figés.</p>
+
+<p>L'or occupe une place particulière dans cette étude. Valeur refuge traditionnelle, il est aujourd'hui négocié sur les mêmes plateformes que le bitcoin, sous la forme d'un jeton adossé à de l'or physique (PAXG) et d'un contrat perpétuel (XAUUSDT). Il devient donc possible de comparer en temps réel le « vieil » actif refuge et celui que certains présentent comme un « or numérique », et de tester si les mouvements de l'or aident à prévoir ceux des crypto-actifs.</p>
+
+<h2>Problématique</h2>
+<p>Le cahier des charges formule une question métier unique, qui guide toutes les décisions techniques du projet :</p>
+<div class="box v"><b>Question métier</b><p>« Quels actifs (crypto ou or) vont subir un choc de volatilité dans les 15 prochaines minutes, et quels clients y sont trop exposés ? »</p></div>
+<p>Y répondre suppose de résoudre plusieurs problèmes Big Data à la fois :</p>
+<ul>
+<li><b>Volume et vélocité</b> : collecter sans perte plusieurs flux continus hétérogènes (WebSocket, REST, CDC) et des années d'archives ;</li>
+<li><b>Variété</b> : unifier des formats différents (JSON de trois plateformes, fichiers CSV compressés, fichiers binaires LZMA de Dukascopy, journal de réplication PostgreSQL) ;</li>
+<li><b>Véracité</b> : détecter et isoler les données invalides avant qu'elles ne faussent les indicateurs et le modèle ;</li>
+<li><b>Latence et exactitude</b> : disposer d'une vue en quasi temps réel <i>et</i> d'une vue historique exacte, ce qui conduit à l'architecture Lambda ;</li>
+<li><b>Valeur</b> : transformer ces données en prédictions, en indicateurs de risque client et en tableaux de bord exploitables ;</li>
+<li><b>Conformité</b> : traiter des données clients personnelles dans le respect du RGPD, y compris le droit à l'effacement.</li>
+</ul>
+
+<h2>Objectifs et organisation du rapport</h2>
+<p>Le projet livre, dans un dépôt Git qui démarre avec une seule commande sur un portable de 16 Go, une plateforme qui ingère en continu des données crypto et or, les stocke en Delta Lake selon un médaillon Bronze / Silver / Gold, contrôle leur qualité, suit une architecture Lambda, entraîne un modèle Spark ML suivi dans MLflow, orchestre la chaîne dans Airflow, restitue les résultats dans Superset et Grafana et garantit la conformité RGPD et la traçabilité.</p><p>Après le cahier des charges et la méthode, ce rapport présente l'architecture (chapitre 2), la pile technologique et les sources (chapitre 3), la réalisation par phases (chapitre 4), le modèle (chapitre 5), la restitution (chapitre 6), la gouvernance (chapitre 7), puis les difficultés et décisions (chapitre 8).</p>
+
+
+<h2>Exigences du cahier des charges</h2>
+<p>Le cahier des charges définit vingt exigences, identifiées de EX-01 à EX-20. Chacune est reliée, dans le fichier <code>TRACEABILITY.md</code> du dépôt, aux fichiers qui la mettent en œuvre, au test qui la vérifie, à son statut et au commit correspondant. Le tableau suivant les regroupe par domaine.</p>
+<table>
+<thead><tr><th style="width:12%">ID</th><th style="width:45%">Exigence</th><th>Mise en œuvre principale</th></tr></thead>
+<tbody>
+<tr><td>EX-01, 02</td><td>Ingestion en flux, au moins une source flux ou CDC</td><td>ws-gateway, NiFi, Debezium, simulateur d'ordres</td></tr>
+<tr><td>EX-03, 04, 05</td><td>Lakehouse Delta, médaillon, Bronze brut sans perte</td><td><code>bronze_stream</code>, <code>bronze_batch</code>, SeaweedFS</td></tr>
+<tr><td>EX-06</td><td>Great Expectations à l'entrée de Silver</td><td><code>cryptopulse/quality.py</code>, 11 suites</td></tr>
+<tr><td>EX-07, 08, 09</td><td>Gold métier, Lambda et réconciliation, cube Spark SQL</td><td><code>gold_*</code>, <code>gold_reconcile</code>, <code>cube.py</code></td></tr>
+<tr><td>EX-10, 12, 20</td><td>Modèle Spark ML, suivi MLflow, traçabilité des modèles</td><td><code>ml/</code>, <code>scoring_stream</code></td></tr>
+<tr><td>EX-11</td><td>DAG Airflow de toute la chaîne</td><td><code>airflow/dags/</code></td></tr>
+<tr><td>EX-13, 14</td><td>Dashboard métier Superset, monitoring temps réel Grafana</td><td><code>superset/</code>, <code>grafana/</code>, <code>prometheus/</code></td></tr>
+<tr><td>EX-15, 16, 17</td><td>Catalogue de métadonnées, sécurité, RGPD</td><td><code>governance/</code>, <code>security/</code>, <code>privacy.py</code></td></tr>
+<tr><td>EX-18, 19</td><td>Docker Compose et README, traçabilité ligne à ligne</td><td><code>docker-compose.yml</code>, colonnes techniques</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Regroupement des vingt exigences du cahier des charges</div>
+
+<h2>Règles de travail</h2>
+<ul>
+<li><b>Travail par phases</b> : une phase correspond à une branche Git <code>phase-N-nom</code> et à un commit par tâche, au format <code>[EX-xx] verbe + objet</code>.</li>
+<li><b>Une seule implémentation de la logique métier</b> : tout calcul vit dans <code>cryptopulse/transforms/</code> sous forme de fonctions pures <code>DataFrame → DataFrame</code>, appelées à la fois par les jobs streaming et batch. C'est la condition d'une architecture Lambda cohérente.</li>
+<li><b>Aucune donnée de marché inventée</b> : seules les données clients sont synthétiques (bibliothèque Faker).</li>
+<li><b>Questions ouvertes documentées</b> dans <code>OPEN_QUESTIONS.md</code> (55 décisions).</li>
+<li><b>Validation humaine à chaque phase</b> : la phase suivante ne commence qu'après la validation écrite d'un membre du trinôme, consignée dans <code>VALIDATIONS.md</code>.</li>
+</ul>
+
+<h2>Démarche par phases</h2>
+<p>Le projet est découpé en dix phases, de P0 (socle technique) à P9 (livrables). Chaque phase a des critères d'acceptation exprimés sous forme de commandes à faire passer. La figure suivante les présente.</p>
+<figure><img style="max-height:70mm" src="schemas/phases_final.svg" alt="Phases du projet"></figure>
+<div class="cap fig">Les dix phases du projet</div>
+<p>Chaque couche repose ainsi sur une couche déjà vérifiée, et les preuves (tests, mesures, décisions) sont consignées au moment où elles sont obtenues.</p>
+
+
+<p>Le dépôt est public sur GitHub (<code>sihadi/cryptopulse</code>). Le code est vérifié par <b>ruff</b> et testé par <b>pytest</b> : 27 fichiers de tests unitaires et 9 fichiers de tests d'intégration exécutés contre la plateforme démarrée.</p>

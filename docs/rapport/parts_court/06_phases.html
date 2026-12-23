@@ -1,0 +1,34 @@
+<h1>Réalisation par phases</h1>
+<p>Le tableau suivant résume, pour chacune des dix phases, ses critères d'acceptation et les résultats obtenus. Toutes les preuves figurent dans <code>VALIDATIONS.md</code> et l'historique Git.</p>
+<h2>Synthèse des phases</h2>
+<table class="small">
+<thead><tr><th style="width:15%">Phase</th><th style="width:30%">Critères d'acceptation</th><th>Résultats</th></tr></thead>
+<tbody>
+<tr><td><b>P0 Socle</b></td><td>compose aux versions épinglées ; Spark écrit une table Delta, Trino la relit</td><td>14/14 services sains, 15/15 versions conformes, test de fumée 3/3</td></tr>
+<tr><td><b>P1 Sources</b></td><td>≥ 80 % des sources OK ; chaque topic reçoit un message en 60 s</td><td>32/32 points d'accès OK, 13/13 topics alimentés, CDC 2/2, 50 000 clients</td></tr>
+<tr><td><b>P2 Bronze</b></td><td>lignes Bronze = offsets ; un mois d'archives ; checksums ; Dukascopy vs gold-api < 1 %</td><td>9,2 M lignes = offsets Kafka ; novembre chargé (2 057 870 lignes, 97/97 checksums, idempotent) ; écart 0,0026 %</td></tr>
+<tr><td><b>P3 Silver</b></td><td>ligne invalide en quarantaine ; aucune PII dans <code>silver.clients</code></td><td>tests qualité 5/5 (GX pandas et Spark), transformations 6/6</td></tr>
+<tr><td><b>P4 Gold + Lambda</b></td><td>même logique speed/batch ; réconciliation J-1 ; cube avec <code>GROUPING_ID</code></td><td>test vert ; 18/12 : 393 minutes comparées, écart de clôture BTC 0,81 USD ; 16 valeurs de <code>GROUPING_ID</code></td></tr>
+<tr><td><b>P5 ML</b></td><td>pas de fuite du label ; run MLflow ; GBT > référence ; prédictions chaque minute</td><td>AUC-PR 0,193 contre 0,189 ; v2 promu <code>champion</code> ; prédictions avec 12 à 21 min de retard</td></tr>
+<tr><td><b>P6 Orchestration</b></td><td>intégrité des DAG ; <code>dags test</code> J-1 réussi</td><td>6/6 ; DAG du 20/12 réussi en 1 h 55, 5 jobs <code>success</code>, événements OpenLineage</td></tr>
+<tr><td><b>P7 Restitution</b></td><td>4 tableaux de bord importés ; Grafana en direct sans action manuelle</td><td>Superset 4/4 avec données, Grafana 5/5 après deux coupures, application web, 119 tests unitaires réussis</td></tr>
+<tr><td><b>P8 Gouvernance</b></td><td>lignage jusqu'à un tableau de bord ; effacement RGPD ; règles d'accès</td><td>OpenMetadata déployé avec le glossaire métier ; chiffrement AES-GCM par client, pseudonymisation HMAC, lignage OpenLineage</td></tr>
+<tr><td><b>P9 Livrables</b></td><td><code>make demo</code> ; toutes les exigences à OK</td><td>README, <code>docs/architecture.md</code>, <code>docs/pipeline.md</code>, rapport, diapositives et script oral, démonstration en deux temps (<code>make demo-up</code>, <code>make demo-ml</code>)</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Critères et résultats des dix phases</div>
+<h2>Faits marquants</h2>
+<ul>
+<li><b>Réconciliation (P4)</b> : sur les minutes communes, la couche speed reproduit le prix de clôture du bitcoin à moins d'un dollar près, mais elle n'avait capté qu'environ 390 des 1 440 minutes du 18/12 ; le batch comble les trous, ce qui justifie concrètement l'architecture Lambda.</li>
+<li><b>Restitution (P7)</b> : les tableaux de bord ont révélé deux erreurs, corrigées à la source : des liquidations comptées en contrats plutôt qu'en dollars, et une base 100 bitcoin / or qui ne partait pas de la même heure.</li>
+<li><b>Lenteur de la machine</b> : sur le disque USB, le socle mettait près d'une heure à devenir sain et chaque redémarrage d'un flux coûtait environ 25 minutes (Q-12, Q-36, Q-37).</li>
+</ul>
+<h2>Orchestration et lignage</h2>
+<p>La chaîne quotidienne <code>cryptopulse_end_to_end</code> enchaîne la vérification des sources, Bronze batch, Silver, Gold, l'apprentissage (le dimanche), la mise à disposition et la gouvernance ; <code>streaming_supervisor</code> surveille les flux toutes les 10 minutes et <code>backfill_history</code> charge l'historique à la demande.</p>
+<figure><img src="schemas/airflow.svg" alt="DAG Airflow"></figure>
+<div class="cap fig">Les trois DAG Airflow et les groupes de tâches de la chaîne quotidienne</div>
+<figure><img class="shot h80" src="images/airflow_end_to_end.png" alt=""></figure>
+<div class="cap fig">Airflow — DAG <code>cryptopulse_end_to_end</code> : groupes de tâches <code>check_sources</code> à <code>governance</code>, dernières exécutions quotidiennes réussies et alerte de délai de 2 h</div>
+<p>Depuis la phase 6, l'écouteur OpenLineage de Spark enregistre pour chaque job les tables lues et écrites. La figure suivante est construite à partir de ces événements, relevés lors du DAG du 20/12/2026 .</p>
+<figure><img src="schemas/lignage.svg" alt="Lignage OpenLineage"></figure>
+<div class="cap fig">Lignage relevé par OpenLineage, des archives Binance jusqu'aux tableaux de bord Superset</div>

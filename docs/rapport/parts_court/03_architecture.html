@@ -1,0 +1,50 @@
+<h1>Architecture de la plateforme</h1>
+
+<h2>Vue d'ensemble</h2>
+<p>La plateforme suit le chemin classique d'une chaîne décisionnelle Big Data, en cinq étapes : <b>sources</b>, <b>ingestion</b>, <b>stockage et traitement</b>, <b>analyse</b> et <b>restitution</b>. Quatre préoccupations traversent toutes ces étapes : l'<b>orchestration</b>, la <b>gouvernance et la sécurité</b>, l'<b>observabilité</b> et l'<b>infrastructure</b>. La figure ci-dessous place chaque technologie dans cette chaîne.</p>
+<figure class="wide"><img src="schemas/architecture.svg" alt="Architecture globale"></figure>
+<div class="cap fig">Architecture globale de CryptoPulse et technologies utilisées à chaque étape</div>
+<p>Les données de marché suivent le chemin suivant. Les producteurs (ws-gateway pour les WebSocket, NiFi pour les API REST, Debezium pour la base clients) publient chaque événement dans Kafka, dans une <b>enveloppe JSON commune</b>. Spark Structured Streaming lit Kafka et écrit les événements bruts dans Bronze, puis les valide et les type dans Silver, puis calcule les agrégats métier dans Gold. Les archives historiques empruntent le chemin batch, avec les mêmes fonctions de transformation. Le cube, les vues Trino et le modèle consomment Gold ; Superset, Grafana et l'application web restituent les résultats.</p>
+<p>Un second chemin, plus court, sert uniquement l'affichage temps réel : le service <code>serving-sink</code> lit Kafka et écrit toutes les cinq secondes les derniers prix, primes et liquidations dans des tables PostgreSQL <code>serving.*</code>, lues par Grafana et l'application web. Ce choix, expliqué au chapitre 8, garantit un affichage « en direct » même quand la couche Gold a du retard.</p>
+
+<h2>Architecture Lambda</h2>
+<h3>Principe</h3>
+<p>L'architecture Lambda, proposée par Nathan Marz, combine deux chemins de traitement des mêmes données :</p>
+<ul>
+<li>une <b>couche speed</b> qui traite les événements dès leur arrivée, avec une faible latence, mais sur des données parfois incomplètes (messages perdus pendant une déconnexion, événements tardifs) ;</li>
+<li>une <b>couche batch</b> qui retraite périodiquement l'ensemble des données à partir d'une source de référence, plus lentement mais de façon complète et exacte ;</li>
+<li>une <b>couche de service</b> qui fusionne les deux vues : la vue batch prime quand elle existe, la vue speed comble le reste.</li>
+</ul>
+<figure><img src="schemas/lambda.svg" alt="Architecture Lambda"></figure>
+<div class="cap fig">Mise en œuvre de l'architecture Lambda : deux chemins, une seule logique métier, réconciliation dans Gold</div>
+
+<h3>Pourquoi Lambda plutôt que Kappa</h3>
+<p>L'architecture Kappa, qui ne conserve que le chemin streaming et rejoue le journal Kafka en cas de besoin, était l'option retenue dans un premier prototype du binôme. Le cahier des charges impose Lambda, et ce choix est justifié par la nature des données :</p>
+<ul>
+<li>Les <b>archives officielles</b> de Binance (<code>data.binance.vision</code>) et de Dukascopy sont plus complètes que ce que l'on capte en direct : elles contiennent toutes les transactions, y compris celles qui ont eu lieu pendant une coupure de la WebSocket. Elles constituent la référence.</li>
+<li>La <b>rétention de Kafka</b> est de 7 jours : rejouer un an d'historique depuis Kafka est impossible, alors que les archives couvrent plusieurs années.</li>
+<li>La <b>réconciliation</b> devient une mesure de qualité en soi : en comparant speed et batch minute par minute, on quantifie ce que la couche temps réel a manqué.</li>
+</ul>
+
+<h3>Le piège de la double logique et sa solution</h3>
+<p>La critique principale de Lambda est qu'il faut écrire et maintenir deux fois la même logique, avec le risque que les deux implémentations divergent. Nous l'avons évité par construction : les deux chemins appellent les <b>mêmes fonctions pures</b> du paquet <code>cryptopulse/transforms/</code> (<code>bronze.py</code>, <code>silver.py</code>, <code>gold_market.py</code>, <code>gold_cross_asset.py</code>, <code>gold_risk.py</code>, <code>indicators.py</code>). Le job streaming les appelle dans un <code>foreachBatch</code>, le job batch les appelle sur un DataFrame lu depuis les fichiers. Le test <code>test_speed_batch_same_logic.py</code> vérifie que les deux chemins produisent le même résultat et le même <code>event_id</code> pour un même événement.</p>
+
+<p>Chaque nuit, le job <code>gold_reconcile.py</code> compare, pour le jour J-1, les bougies d'une minute produites par la couche speed et celles produites par la couche batch. Il écrit dans <code>gold.reconciliation_report</code> le nombre de minutes comparées, l'erreur absolue moyenne du prix de clôture, l'écart de volume et de nombre de transactions, et le nombre de minutes absentes du chemin speed. Il fusionne ensuite les deux vues par un <code>MERGE</code> Delta : les lignes batch remplacent les lignes speed. La colonne <code>layer_source</code> (<code>speed</code> ou <code>batch</code>) indique l'origine de chaque ligne Gold.</p>
+
+<h2>Architecture médaillon</h2>
+<p>Le lakehouse est organisé en trois couches de qualité croissante, chacune dans son propre bucket S3 et son propre schéma du métastore.</p>
+<table>
+<thead><tr><th style="width:12%">Couche</th><th style="width:30%">Rôle</th><th>Tables principales</th></tr></thead>
+<tbody>
+<tr><td><b>Bronze</b></td><td>Copie brute, append-only, sans perte, horodatée et sourcée. Partitionnée par <code>ingest_date</code> et <code>_source</code>.</td><td><code>market_events</code>, <code>cdc_events</code>, <code>batch_binance_trades</code>, <code>batch_binance_klines</code>, <code>batch_binance_metrics</code>, <code>batch_dukascopy_ticks</code>, <code>batch_fng</code></td></tr>
+<tr><td><b>Silver</b></td><td>Données typées, en UTC, dédupliquées sur <code>event_id</code>, validées par Great Expectations. Aucune donnée personnelle en clair.</td><td><code>trades</code>, <code>book_ticks</code>, <code>funding</code>, <code>liquidations</code>, <code>open_interest</code>, <code>gold_spot</code>, <code>sentiment</code>, <code>onchain_btc</code>, <code>clients</code>, <code>orders</code>, <code>positions</code>, <code>quarantine</code></td></tr>
+<tr><td><b>Gold</b></td><td>Données métier, agrégées à la minute ou au jour, prêtes pour l'analyse et le modèle.</td><td><code>ohlcv_1m</code>, <code>indicators_1m</code>, <code>cross_asset_1m</code>, <code>liquidations_1m</code>, <code>features_vol_shock</code>, <code>predictions_vol_shock</code>, <code>anomalies</code>, <code>client_risk</code>, <code>cube_market_daily</code>, <code>reconciliation_report</code></td></tr>
+<tr><td><b>Ops</b></td><td>Tables techniques de suivi.</td><td><code>dq_results</code>, <code>pipeline_runs</code>, <code>batch_manifest</code>, <code>rgpd_audit</code></td></tr>
+</tbody>
+</table>
+<div class="cap tab">Tables du lakehouse par couche</div>
+<p>Cette séparation a plusieurs vertus. Bronze permet de <b>tout rejouer</b> : si une règle de Silver change, on recalcule Silver depuis Bronze sans retourner aux sources. Silver fournit une base <b>fiable et réutilisable</b> par plusieurs usages. Gold est <b>optimisé pour la lecture</b> par les outils de restitution. Enfin, chaque couche a ses propres droits d'accès : un analyste lit Gold, mais pas Silver ni Bronze.</p>
+
+<h2>Traçabilité ligne à ligne</h2>
+<p>Chaque ligne porte des colonnes techniques qui permettent de remonter à son origine exacte (exigence EX-19) : <code>event_id</code> (SHA-1 de la source, du symbole et de l'identifiant natif, clé d'idempotence) ; <code>_source</code> et <code>_source_type</code> ; la position Kafka (<code>_kafka_topic</code>, <code>_kafka_partition</code>, <code>_kafka_offset</code>) pour le chemin speed ou le fichier d'archive et son empreinte pour le chemin batch ; les horodatages de passage dans chaque couche ; <code>_pipeline_run_id</code>, l'exécution qui a produit la ligne ; <code>_dq_suite_version</code> en Silver et <code>layer_source</code> (<code>speed</code> ou <code>batch</code>) en Gold.</p>
+<p>La plateforme est découpée en profils Docker Compose (<code>core</code>, <code>ml</code>, <code>orchestration</code>, <code>bi</code>, <code>gov</code>, <code>streaming</code>, <code>batch</code>) afin de ne démarrer que les services nécessaires et de tenir dans la mémoire d'un portable de 16 Go.</p>
