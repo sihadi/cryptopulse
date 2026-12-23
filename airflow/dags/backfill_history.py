@@ -7,8 +7,9 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from airflow.sdk import DAG, Param
 from cryptopulse_common import DEFAULT_ARGS, job
+
+from airflow.sdk import DAG, Param
 
 with DAG(
     dag_id="backfill_history",

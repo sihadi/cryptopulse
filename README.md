@@ -51,6 +51,7 @@ Déroulé, scénario et écrans à filmer : [docs/demo.md](docs/demo.md).
 | Grafana | http://localhost:3000 (compte `admin`, mot de passe `GRAFANA_ADMIN_PASSWORD` du `.env`) | bi |
 | Application CryptoPulse | http://localhost:8090 | bi |
 | Superset | http://localhost:8088 (compte `admin`, mot de passe `SUPERSET_ADMIN_PASSWORD` du `.env`) | bi |
+| OpenMetadata | http://localhost:8585 (catalogue, glossaire, tags, lignage) | gov |
 | Airflow | http://localhost:8086 (comptes `admin` et `viewer`, mots de passe générés dans `data/airflow/simple_auth_manager_passwords.json.generated`) | orchestration |
 
 Kafka, PostgreSQL, le Schema Registry, Kafka Connect et le Hive Metastore ne sont joignables que sur le
@@ -91,6 +92,18 @@ réseau Docker interne.
 
 Tester la chaîne complète sur un jour : `make dag-test DAY=2026-12-20`. Les DAG sont en pause à leur création : activez-les
 dans l'interface. Le journal des jobs est dans `ops.pipeline_runs`, le lignage OpenLineage dans `data/airflow/openlineage-*.jsonl`.
+
+## Gouvernance (P8)
+
+- **OpenMetadata** (profil `gov`, ajouté par `make up-all`) : serveur sur `http://localhost:8585`, avec MySQL + OpenSearch en back-end.
+  Les workflows d'ingestion de `governance/openmetadata/ingestion/` cataloguent Kafka, Trino, PostgreSQL, Airflow, MLflow et Superset,
+  et collectent le lignage OpenLineage de `raw.crypto.trades` jusqu'aux dashboards Superset.
+- `make om-ingest` démarre OpenMetadata et lance une ingestion des workflows ; `make gov-status` en donne la santé.
+- **Glossaire et tags** (`governance/openmetadata/glossaire.yml`, `tags.yml`) : `choc de volatilité`, `or numérique`, `client à risque`,
+  `pseudonymisation` ; tags `PII.Sensitive`, `Tier.Gold/Silver/Bronze`, `Domain.Market/Client`, `Confidential`.
+- Règles d'accès Trino (`conf/trino/rules/rules.json`) : `analyst` ne lit que `gold`, refusé sur `silver.clients` et `vault`.
+- **RGPD** (`governance/rgpd/`) : registre des traitements, AIPD, et `erasure.py` (crypto-shredding de la clé client, suppression
+  Silver/Gold, `VACUUM RETAIN 168 HOURS`, audit dans `ops.rgpd_audit`).
 
 ## Stack et versions épinglées
 

@@ -30,7 +30,7 @@ include = ["cryptopulse*"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["scripts/test_sources.py"]
+extend-exclude = ["scripts/test_sources.py", ".mlflowdeps"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
@@ -46,5 +46,6 @@ markers = [
     "silver: test d'intégration P3 (quarantaine < 30 s, aucune PII dans silver.clients)",
     "gold: test d'intégration P4 (rapport de réconciliation J-1, cube GROUPING_ID)",
     "ml: test d'intégration P5 (run MLflow complet, prédictions chaque minute reliées au run)",
+    "integration: test d'intégration contre le compose démarré (saute si le socle n'est pas lancé)",
 ]
 addopts = "-p no:cacheprovider"

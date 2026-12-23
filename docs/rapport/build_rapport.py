@@ -22,7 +22,7 @@ from pathlib import Path
 
 import fitz  # PyMuPDF : relevé rapide des numéros de page
 from playwright.sync_api import sync_playwright
-from pypdf import PdfReader, PdfWriter
+from pypdf import PdfReader
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT / "rapport_cryptopulse.pdf"

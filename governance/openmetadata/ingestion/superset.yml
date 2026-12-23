@@ -1,0 +1,28 @@
+# Workflow d'ingestion OpenMetadata — Superset (P8, EX-15).
+# Tableaux de bord métier (Marchés crypto et or, Or numérique ?, Risque clients, Qualité du modèle).
+source:
+  type: superset
+  serviceName: cryptopulse-superset
+  serviceConnection:
+    config:
+      type: Superset
+      hostPort: http://superset:8088
+      connection:
+        type: Postgres
+        username: ${POSTGRES_USER}
+        authType:
+          password: ${POSTGRES_PASSWORD}
+        hostPort: postgres:5432
+        database: superset
+  sourceConfig:
+    config:
+      type: DashboardMetadata
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OPENMETADATA_JWT_TOKEN}

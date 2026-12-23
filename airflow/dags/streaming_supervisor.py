@@ -13,9 +13,10 @@ import time
 import urllib.request
 from datetime import datetime
 
+from cryptopulse_common import DEFAULT_ARGS, REPO, notify
+
 from airflow.providers.standard.operators.python import PythonOperator
 from airflow.sdk import DAG
-from cryptopulse_common import DEFAULT_ARGS, REPO, notify
 
 SERVICES = ("bronze-stream", "silver-stream", "scoring-stream")  # scoring-stream porte aussi gold_stream (Q-39)
 STALE_S = float(os.environ.get("STREAM_STALE_SECONDS", "2700"))

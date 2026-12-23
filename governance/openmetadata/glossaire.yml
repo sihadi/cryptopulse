@@ -1,0 +1,30 @@
+# Glossaire métier CryptoPulse importé dans OpenMetadata (P8, EX-15).
+catalogue: cryptopulse
+categories:
+  - name: Marchés
+    description: Actifs de marché suivis (crypto et or).
+    terms:
+      - name: choc de volatilité
+        description: >
+          Un actif (crypto ou or) dont la volatilité réalisée sur 15 minutes dépasse le p95
+          de la mesure calculée sur la fenêtre glissante de 7 jours.
+          Prédit par le modèle Spark MLlib (table gold.predictions_vol_shock).
+        synonyms: ["vol shock", "shock de volatilité"]
+      - name: or numérique
+        description: >
+          Jeton adossé à l'or physique (PAXG) comparé au cours spot de l'or (XAU).
+          Alimente le tableau de bord Superset "Or numérique ?".
+        synonyms: ["PAXG", "or tokenise"]
+  - name: Clients
+    description: Clients, ordres, positions et leur exposition aux actifs.
+    terms:
+      - name: client a risque
+        description: >
+          Client dont la Value at Risk (VaR 95 %, 1 jour) le place dans le top 20
+          des expositions (table gold.client_risk).
+        synonyms: ["risky client", "top 20 risque"]
+      - name: pseudonymisation
+        description: >
+          Identifiant client remplace par HMAC-SHA256(PSEUDO_SECRET, client_id) (hex 64).
+          Aucune PII en clair dans Silver ni Gold (PII chiffre AES-256-GCM uniquement en Bronze).
+        synonyms: ["pseudo-id", "HMAC-SHA256"]

@@ -1,0 +1,27 @@
+# Tags OpenMetadata appliques aux actifs CryptoPulse (P8, EX-15).
+catalogue: cryptopulse
+tags:
+  - name: PII.Sensitive
+    description: >
+      Donnee personnelle sensible (nom, e-mail, telephone, date de naissance).
+      Interdite en clair hors de Bronze (chiffree AES-256-GCM par client).
+      L'analyste ne doit pas y avoir acces.
+    color: "#FF4D4F"
+  - name: Tier.Gold
+    description: Couche Gold (agregee, cle pour la restitution Superset / Grafana).
+    color: "#FAAD14"
+  - name: Tier.Silver
+    description: Couche Silver (typée, dédoublonnee sur event_id, controlee par Great Expectations).
+    color: "#1890FF"
+  - name: Tier.Bronze
+    description: Couche Bronze (brute, append-only, horodatee, partitionnee).
+    color: "#52C41A"
+  - name: Domain.Market
+    description: Domaine marche (crypto, or, sentiment, on-chain).
+    color: "#722ED1"
+  - name: Domain.Client
+    description: Domaine client (clients, ordres, positions, risque).
+    color: "#13C2C2"
+  - name: Confidential
+    description: Acces restreint (role analyst exclu ; lecture etalon or ETL uniquement).
+    color: "#F5222D"

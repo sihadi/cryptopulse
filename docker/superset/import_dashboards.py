@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 import yaml
+
 from superset.app import create_app
 
 
@@ -21,10 +22,9 @@ def contents(path: Path) -> dict[str, str]:
 
 def main() -> int:
     with create_app().app_context():
+        from superset import security_manager
         from superset.commands.importers.v1.assets import ImportAssetsCommand
         from superset.utils.core import override_user
-
-        from superset import security_manager
 
         with override_user(security_manager.find_user("admin")):
             for path in sorted(Path(sys.argv[1]).glob("*.zip")):

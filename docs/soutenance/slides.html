@@ -230,7 +230,7 @@ tr.hl td { background: #f1fbe0; font-weight: 700; }
     <div class="zcol"><div class="zoom" data-r="0 440 1000 240"><img src="../rapport/schemas/architecture.svg" alt="Les préoccupations transverses"></div><div class="mini"><img src="../rapport/schemas/architecture.svg" alt=""><div class="hl" data-r="0 440 1000 240"></div><span>position dans l'architecture</span></div></div>
     <div class="comps">
       <div class="comp"><div class="h">Orchestration — Airflow<small>3.4</small></div><div class="r">DAG quotidien de bout en bout (02:15 UTC), supervision des flux toutes les 10 min, rechargement de l'historique</div></div>
-      <div class="comp"><div class="h">Gouvernance et sécurité<small>OpenLineage 1.55</small></div><div class="r">lignage Spark et Airflow, pseudonyme HMAC, chiffrement AES-GCM par client ; OpenMetadata, règles Trino et identités S3 en phase 8</div></div>
+      <div class="comp"><div class="h">Gouvernance et sécurité<small>OpenLineage 1.55</small></div><div class="r">catalogue OpenMetadata, lignage Spark et Airflow, pseudonyme HMAC, chiffrement AES-GCM par client, règles d'accès Trino</div></div>
       <div class="comp"><div class="h">Observabilité — Prometheus<small>3.15</small></div><div class="r">métriques ws-gateway, serving-sink, retard Kafka (Kafka Exporter), jobs Spark et Airflow (Pushgateway) ; alertes dans Grafana</div></div>
       <div class="comp"><div class="h">Infrastructure — Docker Compose<small>32 services</small></div><div class="r">versions épinglées, profils <code>core</code>, <code>bi</code>, <code>ml</code>, <code>orchestration</code>, <code>streaming</code>… ; secrets dans <code>.env</code>, hors Git</div></div>
     </div>
@@ -362,7 +362,7 @@ tr.hl td { background: #f1fbe0; font-weight: 700; }
     <ul class="b" style="font-size:18px">
       <li><b class="k">En place</b> : PII chiffrées AES-GCM par client dès Bronze, pseudonyme HMAC-SHA256, tranche d'âge, aucune PII en Silver / Gold.</li>
       <li><b class="k">Traçabilité</b> : colonnes techniques ligne à ligne, lignage OpenLineage, chaque prédiction reliée à son run MLflow.</li>
-      <li><b class="k">Phase 8 <span class="pill todo">à faire</span></b> : OpenMetadata, effacement par destruction de clé, règles d'accès Trino, identités S3 par couche, rôles Superset.</li>
+      <li><b class="k">Gouvernance</b> : catalogue et glossaire OpenMetadata, effacement par destruction de clé (<code>erasure.py</code>), registre des traitements et AIPD, règles d'accès Trino, identités S3 par couche.</li>
     </ul>
   </div>
   <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>
@@ -393,7 +393,7 @@ tr.hl td { background: #f1fbe0; font-weight: 700; }
     </div>
     <div>
       <div class="card" style="margin-bottom:14px"><h3>Erreur révélée par les tableaux</h3><p>Une liquidation de 17,9 M$ invraisemblable : un contrat BTCUSD_PERP vaut 100 USD. Corrigé à un seul endroit, partagé par tous les chemins.</p></div>
-      <div class="card"><h3>Limites</h3><p>Prédictions en retard de 12 à 21 min sur cette machine ; modèle proche de la règle simple ; phases 8 et 9 à terminer.</p></div>
+      <div class="card"><h3>Limites</h3><p>Prédictions en retard de 12 à 21 min sur cette machine ; modèle proche de la règle simple ; historique court.</p></div>
     </div>
   </div>
   <div class="foot"><span>CryptoPulse</span><span class="pn"></span></div>

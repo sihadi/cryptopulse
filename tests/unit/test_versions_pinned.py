@@ -27,6 +27,9 @@ IMAGE_KEYS = {
     "prometheus": "prometheus_image",
     "pushgateway": "pushgateway_image",
     "kafka-exporter": "kafka_exporter_image",
+    "openmetadata-server": "openmetadata_server_image",
+    "openmetadata-db": "openmetadata_db_image",
+    "openmetadata-opensearch": "openmetadata_opensearch_image",
 }
 
 

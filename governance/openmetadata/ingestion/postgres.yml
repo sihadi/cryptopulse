@@ -1,0 +1,37 @@
+# Workflow d'ingestion OpenMetadata — PostgreSQL (P8, EX-15).
+# Clients (vault, pseudonymisé), serving (24 h glissantes), pipeline_runs, rgpd_requests, batch_manifest.
+# Le mot de passe est injecté à l'exécution par scripts/om_ingest.py depuis ${POSTGRES_PASSWORD} (.env).
+source:
+  type: postgres
+  serviceName: cryptopulse-postgres
+  serviceConnection:
+    config:
+      type: Postgres
+      username: ${POSTGRES_USER}
+      authType:
+        password: ${POSTGRES_PASSWORD}
+      hostPort: postgres:5432
+      database: ${POSTGRES_DB}
+  sourceConfig:
+    config:
+      type: DatabaseMetadata
+      includeTables: true
+      includeViews: true
+      schemaFilterPattern:
+        includes:
+          - clients
+          - orders
+          - positions
+          - serving.*
+          - vault
+          - ops
+          - public
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OPENMETADATA_JWT_TOKEN}

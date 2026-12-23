@@ -1,0 +1,62 @@
+{
+  "catalogs": [
+    {
+      "user": "analyst",
+      "catalog": "(delta|system)",
+      "allow": "read-only"
+    },
+    {
+      "user": "analyst",
+      "catalog": ".*",
+      "allow": "none"
+    },
+    {
+      "catalog": ".*",
+      "allow": "all"
+    }
+  ],
+  "tables": [
+    {
+      "user": "analyst",
+      "catalog": "delta",
+      "schema": "silver",
+      "table": "clients",
+      "privileges": []
+    },
+    {
+      "user": "analyst",
+      "catalog": "delta",
+      "schema": "vault",
+      "privileges": []
+    },
+    {
+      "user": "analyst",
+      "catalog": "delta",
+      "schema": "gold",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "analyst",
+      "catalog": "system",
+      "privileges": [
+        "SELECT"
+      ]
+    },
+    {
+      "user": "analyst",
+      "privileges": []
+    },
+    {
+      "privileges": [
+        "SELECT",
+        "INSERT",
+        "DELETE",
+        "UPDATE",
+        "OWNERSHIP",
+        "GRANT_SELECT"
+      ]
+    }
+  ]
+}

@@ -240,7 +240,7 @@ zooms.forEach(([key, title, comps], idx) => {
   s.addImage({ path: A("z6_mini.png"), x: mx, y: 1.8, w: mw, h: mh, altText: "Position dans l'architecture" });
   const comps = [
     ["Orchestration — Airflow 3.4", "DAG quotidien de bout en bout (02:15 UTC), supervision des flux toutes les 10 min, rechargement de l'historique."],
-    ["Gouvernance et sécurité — OpenLineage 1.55", "Lignage Spark et Airflow, pseudonyme HMAC, chiffrement AES-GCM par client ; OpenMetadata, règles Trino et identités S3 en phase 8."],
+    ["Gouvernance et sécurité — OpenLineage 1.55", "Lignage Spark et Airflow, pseudonyme HMAC, chiffrement AES-GCM par client ; catalogue OpenMetadata, règles d'accès Trino et identités S3 par couche."],
     ["Observabilité — Prometheus 3.15", "Métriques ws-gateway, serving-sink, retard Kafka, jobs Spark et Airflow ; alertes dans Grafana."],
     ["Infrastructure — Docker Compose", "32 services aux versions épinglées, profils core, bi, ml, orchestration, streaming ; secrets dans .env, hors Git."],
   ];
@@ -364,7 +364,7 @@ zooms.forEach(([key, title, comps], idx) => {
   bullets(s, [
     [{ text: "En place : ", bold: true }, { text: "PII chiffrées AES-GCM par client dès Bronze, pseudonyme HMAC-SHA256, tranche d'âge, aucune PII en Silver ou Gold." }],
     [{ text: "Traçabilité : ", bold: true }, { text: "colonnes techniques ligne à ligne, lignage OpenLineage, chaque prédiction reliée à son run MLflow." }],
-    [{ text: "Phase 8 (à faire) : ", bold: true }, { text: "OpenMetadata, effacement par destruction de clé, règles d'accès Trino, identités S3 par couche, rôles Superset." }],
+    [{ text: "Gouvernance : ", bold: true }, { text: "catalogue et glossaire OpenMetadata, effacement par destruction de clé, registre des traitements et AIPD, règles d'accès Trino, identités S3 par couche." }],
   ], 7.4, 1.7, 5.3, 5.1, 16);
   notes(s, "gouvernance");
 }
@@ -390,7 +390,7 @@ zooms.forEach(([key, title, comps], idx) => {
     ["Un cluster sur un portable", "16 Go de RAM, 4 cœurs, données Docker sur disque USB : démarrage long, saturation mémoire. Réponses : une JVM par flux, micro-lots réglables, mode rattrapage, démarrage par vagues."],
     ["Erreur révélée par les tableaux", "Une liquidation de 17,9 M$ invraisemblable : un contrat BTCUSD_PERP vaut 100 USD. Corrigé à un seul endroit, partagé par tous les chemins."],
     ["Coupures de courant", "PostgreSQL bloqué 35 min au redémarrage → 42 s après réglage. Aucune donnée perdue grâce aux journaux Delta, checkpoints Spark et offsets Kafka."],
-    ["Limites", "Prédictions en retard de 12 à 21 min sur cette machine ; modèle proche de la règle simple ; phases 8 et 9 à terminer."],
+    ["Limites", "Prédictions en retard de 12 à 21 min sur cette machine ; modèle proche de la règle simple ; historique court."],
   ];
   c.forEach(([t, b], i) => card(s, 0.6 + (i % 2) * 6.15, 1.6 + Math.floor(i / 2) * 2.55, 5.95, 2.3, t, b, { bodySize: 16, titleSize: 18 }));
   notes(s, "difficultes");

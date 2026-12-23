@@ -10,10 +10,11 @@ from __future__ import annotations
 import sys
 from datetime import date, datetime, timedelta
 
+from cryptopulse_common import DEFAULT_ARGS, job, on_deadline
+
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.providers.standard.operators.python import BranchPythonOperator
 from airflow.sdk import DAG, CronDataIntervalTimetable, DeadlineAlert, DeadlineReference, SyncCallback, TaskGroup
-from cryptopulse_common import DEFAULT_ARGS, job, on_deadline
 
 AFTER_BRANCH = "none_failed_min_one_success"
 

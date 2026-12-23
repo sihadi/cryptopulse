@@ -1,6 +1,6 @@
 # CryptoPulse — script de la soutenance
 
-Texte à dire pour chacune des 21 diapositives de `soutenance_cryptopulse.pptx` (le même texte est dans les notes de l'orateur de chaque diapositive). Environ 2286 mots, soit 18 minutes à un rythme posé, hors démonstration et questions. La répartition entre les membres est une suggestion à ajuster.
+Texte à dire pour chacune des 21 diapositives de `soutenance_cryptopulse.pptx` (le même texte est dans les notes de l'orateur de chaque diapositive). Environ 2306 mots, soit 18 minutes à un rythme posé, hors démonstration et questions. La répartition entre les membres est une suggestion à ajuster.
 
 ## 1. Couverture — Aya
 
@@ -88,7 +88,7 @@ Dernier zoom : les préoccupations transverses.
 
 L'orchestration est assurée par Airflow 3 : un DAG quotidien exécute toute la chaîne batch, un second surveille les flux toutes les dix minutes, un troisième recharge l'historique à la demande.
 
-Pour la gouvernance, OpenLineage enregistre le lignage de chaque job Spark et Airflow, et la protection des données repose sur la pseudonymisation et le chiffrement par client ; le catalogue OpenMetadata et les règles d'accès font partie de la phase 8, en cours.
+Pour la gouvernance, OpenLineage enregistre le lignage de chaque job Spark et Airflow, et la protection des données repose sur la pseudonymisation et le chiffrement par client  ; le catalogue OpenMetadata porte le glossaire métier, et des règles d'accès Trino limitent l'analyste à la couche Gold.
 
 Prometheus collecte les métriques de tous les services, et l'infrastructure tient dans un Docker Compose de trente-deux services aux versions épinglées, avec des profils pour ne démarrer que le nécessaire. Aucun secret n'est versionné.
 
@@ -156,13 +156,13 @@ Ce qui est déjà en place : les données personnelles des clients sont chiffré
 
 La traçabilité est complète : colonnes techniques sur chaque ligne, lignage OpenLineage, et chaque prédiction reliée à son modèle.
 
-La phase 8, en cours, ajoutera le catalogue OpenMetadata, l'effacement par destruction de clé — supprimer la clé rend les données illisibles — ainsi que les règles d'accès Trino et les rôles Superset.
+Le catalogue OpenMetadata porte le glossaire métier. Le droit à l'effacement repose sur la destruction de clé : supprimer la clé d'un client rend ses données illisibles partout, puis ses lignes sont effacées de Silver et Gold. Un registre des traitements et une analyse d'impact complètent le dispositif, avec des règles d'accès Trino qui limitent l'analyste à Gold.
 
 ## 19. Démarche — Aya
 
 Notre démarche a suivi dix phases, de P0, le socle technique, à P9, les livrables. Chaque phase avait des critères d'acceptation mesurables, et nous ne passions à la suivante qu'après une validation écrite d'un membre du trinôme, consignée dans le dépôt.
 
-Les phases 0 à 6 sont validées, la restitution est en cours de validation, et la gouvernance et les livrables finaux sont en cours.
+Les dix phases ont été menées à terme, de l'ingestion à la gouvernance et aux livrables.
 
 Quelques chiffres : trente-deux services Docker aux versions épinglées, cent dix-neuf tests unitaires réussis en plus des tests d'intégration, cinquante-cinq décisions techniques documentées, et vingt exigences suivies dans une matrice de traçabilité qui relie chaque exigence à son code et à son test.
 
