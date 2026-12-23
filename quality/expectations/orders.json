@@ -1,0 +1,62 @@
+{
+  "table": "orders",
+  "version": "1.0.0",
+  "expectations": [
+    {
+      "rule": "event_id_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "event_id"
+      }
+    },
+    {
+      "rule": "order_id_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "order_id"
+      }
+    },
+    {
+      "rule": "client_pseudo_id_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "client_pseudo_id"
+      }
+    },
+    {
+      "rule": "side_allowed",
+      "type": "expect_column_values_to_be_in_set",
+      "kwargs": {
+        "column": "side",
+        "value_set": [
+          "BUY",
+          "SELL"
+        ],
+        "row_condition": "is_deleted = false",
+        "condition_parser": "spark"
+      }
+    },
+    {
+      "rule": "qty_positive",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "qty",
+        "min_value": 0,
+        "strict_min": true,
+        "row_condition": "is_deleted = false",
+        "condition_parser": "spark"
+      }
+    },
+    {
+      "rule": "price_positive",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "price",
+        "min_value": 0,
+        "strict_min": true,
+        "row_condition": "is_deleted = false",
+        "condition_parser": "spark"
+      }
+    }
+  ]
+}

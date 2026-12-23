@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cryptopulse"
+version = "0.1.0"
+description = "CryptoPulse — plateforme décisionnelle Big Data sur les marchés crypto et l'or"
+requires-python = ">=3.12,<3.13"
+# pyspark 4.2.1 est fourni par l'image apache/spark (même version que le cluster) : pas de dépendance pip.
+dependencies = [
+    "delta-spark==4.4.1",
+    "pyyaml==6.0.2",
+]
+
+[project.optional-dependencies]
+quality = ["great-expectations==1.25.0"]
+ml = ["mlflow==3.18.0"]
+governance = ["openmetadata-ingestion==2.1.0.1"]
+dev = [
+    "pytest==8.4.1",
+    "ruff==0.12.4",
+    "trino==0.335.0",
+    "psycopg[binary]==3.2.9",
+]
+
+[tool.setuptools.packages.find]
+include = ["cryptopulse*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["scripts/test_sources.py", ".mlflowdeps"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "smoke: test d'intégration P0 (Spark -> Delta -> SeaweedFS -> Trino)",
+    "topics: test d'intégration P1 (chaque topic raw.* reçoit des messages)",
+    "cdc: test d'intégration P1 (PostgreSQL -> Debezium -> cdc.public.*)",
+    "bronze: test d'intégration P2 (Kafka -> bronze.market_events sans perte)",
+    "dukascopy: test P2 (ticks Dukascopy XAU vs gold-api, écart < 1 %)",
+    "silver: test d'intégration P3 (quarantaine < 30 s, aucune PII dans silver.clients)",
+    "gold: test d'intégration P4 (rapport de réconciliation J-1, cube GROUPING_ID)",
+    "ml: test d'intégration P5 (run MLflow complet, prédictions chaque minute reliées au run)",
+    "integration: test d'intégration contre le compose démarré (saute si le socle n'est pas lancé)",
+]
+addopts = "-p no:cacheprovider"

@@ -1,0 +1,41 @@
+<h1>Gouvernance, sécurité et RGPD</h1>
+
+<h2>Protection des données personnelles</h2>
+<p>La plateforme traite des données clients — synthétiques, mais traitées comme si elles étaient réelles. Le principe retenu est que <b>aucune donnée personnelle en clair ne dépasse Bronze</b>, et que Bronze lui-même ne la contient que chiffrée.</p>
+<figure><img src="schemas/rgpd.svg" alt="RGPD"></figure>
+<div class="cap fig">Parcours des données personnelles : chiffrement dès Bronze, pseudonymisation, effacement par destruction de clé</div>
+
+<h3>Pseudonymisation</h3>
+<p>Chaque client est identifié dans Silver et Gold par <code>client_pseudo_id = HMAC-SHA256(PSEUDO_SECRET, client_id)</code>, une chaîne hexadécimale de 64 caractères. Le HMAC, à la différence d'un simple hachage, dépend d'un secret : sans lui, impossible de retrouver l'identifiant d'origine en essayant tous les identifiants possibles. Le pseudonyme est stable, ce qui permet de relier ordres, positions et risque d'un même client sans jamais connaître son identité. La date de naissance est remplacée par une tranche d'âge de 10 ans.</p>
+
+<h3>Chiffrement par client</h3>
+<p>Dès l'écriture en Bronze, le nom, l'e-mail, le téléphone et la date de naissance sont chiffrés en <b>AES-256-GCM</b> avec une clé propre à chaque client, conservée dans <code>vault.client_keys</code>, dans PostgreSQL, hors du lakehouse. Le mode GCM authentifie le chiffré : toute altération est détectée au déchiffrement. Le test d'intégration de P2 vérifie qu'aucune PII n'apparaît en clair dans <code>bronze.cdc_events</code> et que le déchiffrement fonctionne avec la bonne clé.</p>
+
+<h3>Droit à l'effacement : le crypto-shredding</h3>
+<p>Effacer un client d'un lakehouse est difficile : Bronze est en ajout seul, et Delta conserve les anciennes versions des fichiers pour le voyage dans le temps. Le <b>crypto-shredding</b> résout ce problème : il suffit de détruire la clé du client pour que toutes ses données chiffrées, où qu'elles soient (Bronze, anciennes versions, sauvegardes), deviennent définitivement illisibles. La procédure, prévue en phase 8 : une demande inscrite dans <code>rgpd_requests</code> déclenche la tâche Airflow <code>process_rgpd_requests</code>, qui supprime la clé, efface les lignes du client dans Silver et Gold (<code>DELETE</code> Delta), purge les anciens fichiers (<code>VACUUM RETAIN 168 HOURS</code>) et trace l'opération dans <code>ops.rgpd_audit</code>. Le test <code>test_right_to_erasure.py</code> le vérifiera.</p>
+
+<h3>Documentation réglementaire</h3>
+<p>Le registre des traitements (<code>governance/rgpd/registre_traitements.md</code>) et l'analyse d'impact (<code>governance/rgpd/aipd.md</code>), à rédiger en phase 8, décriront les finalités, les catégories de données, les durées de conservation, les mesures de sécurité et les risques résiduels.</p>
+
+<h2>Sécurité</h2>
+<table>
+<thead><tr><th style="width:26%">Mesure</th><th>Mise en œuvre</th></tr></thead>
+<tbody>
+<tr><td>Secrets hors de Git</td><td>tous les mots de passe et clés dans <code>.env</code> (ignoré) ; <code>.env.example</code> ne contient que des valeurs factices ; identifiants Debezium injectés par variables d'environnement</td></tr>
+<tr><td>Moindre exposition réseau</td><td>seules les interfaces web sont publiées sur l'hôte ; Kafka, PostgreSQL, Connect, le Schema Registry et le métastore restent sur le réseau Docker interne</td></tr>
+<tr><td>Identités S3 par couche</td><td>gabarit <code>security/s3.json.tpl</code>, secrets injectés depuis <code>.env</code> : <code>ingest</code> écrit Bronze, <code>etl</code> lit et écrit Silver et Gold, <code>analyst</code> lit Gold seulement</td></tr>
+<tr><td>Règles d'accès Trino (P8)</td><td>prévu : le rôle <code>analyst</code> lit le schéma <code>gold</code>, refus explicite sur <code>silver.clients</code> et <code>vault</code>, vérifié par <code>test_analyst_cannot_read_pii.py</code></td></tr>
+<tr><td>Comptes applicatifs</td><td>RBAC Airflow (comptes <code>admin</code> et <code>viewer</code>) ; rôles Superset prévus en P8 ; l'application web lit <code>serving</code> avec un compte en lecture seule</td></tr>
+<tr><td>En-têtes web</td><td>politique de sécurité du contenu (CSP) stricte sur l'application web, aucune ressource externe</td></tr>
+</tbody>
+</table>
+<div class="cap tab">Mesures de sécurité de la plateforme</div>
+
+<h2>Catalogue et lignage</h2>
+<p>La gouvernance s'appuie sur trois niveaux de traçabilité complémentaires :</p>
+<ul>
+<li><b>Exigence → code → test → commit</b> : la matrice <code>TRACEABILITY.md</code>, mise à jour à chaque commit ;</li>
+<li><b>Ligne → source</b> : les colonnes techniques présentées au chapitre 3 permettent de retrouver, pour n'importe quelle ligne Gold, l'exécution qui l'a produite, et pour une ligne Silver, le message Kafka ou la ligne d'archive d'origine ;</li>
+<li><b>Table → table</b> : le lignage OpenLineage, émis par Spark et Airflow depuis P6, sera centralisé dans OpenMetadata en P8, avec le glossaire, les tags de sensibilité et les résultats de qualité. L'objectif de la définition de « terminé » est d'y montrer le chemin complet d'une source crypto <i>et</i> d'une source or jusqu'à un tableau de bord.</li>
+</ul>
+<p>Côté modèles, chaque prédiction pointe vers sa version de modèle et son run MLflow, lequel enregistre la version Delta des données d'entraînement et le commit Git du code : on peut ainsi expliquer toute prédiction a posteriori.</p>

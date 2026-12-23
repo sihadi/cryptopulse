@@ -1,0 +1,98 @@
+<h2>Traitement</h2>
+
+<div class="tech"><div class="hd"><span class="nm">Apache Spark</span><span class="ver">4.2.1</span><span class="role">Moteur de calcul distribué</span></div>
+<dl>
+<dt>Principe</dt><dd>Spark découpe un calcul en tâches exécutées en parallèle sur les partitions des données, en mémoire autant que possible. L'API DataFrame décrit le calcul de façon déclarative ; l'optimiseur Catalyst le transforme en plan physique efficace, et le moteur Tungsten génère le code exécuté. Un <i>driver</i> planifie le travail, des <i>executors</i> l'exécutent ; en mode <code>local[N]</code>, tout tourne dans une seule JVM avec N cœurs.</dd>
+<dt>Spark 4</dt><dd>La version 4 active par défaut le <b>mode ANSI</b> : une conversion invalide (<code>CAST('abc' AS DOUBLE)</code>) lève une erreur au lieu de renvoyer <code>null</code>. Nous ne l'avons pas désactivé : les transformations Silver utilisent <code>try_cast</code> et <code>try_to_timestamp</code>, et une valeur nulle issue d'un <code>try_cast</code> fait échouer la règle de qualité correspondante, ce qui envoie la ligne en quarantaine. Spark 4 impose aussi Scala 2.13 et Java 17 : tous les jars sont en <code>_2.13</code>.</dd>
+<dt>Configuration</dt><dd><code>conf/spark-defaults.conf</code> active l'extension Delta et son catalogue, le connecteur S3A vers SeaweedFS (avec une version de <code>hadoop-aws</code> lue dans les jars de l'image au moment de la construction, pour être exactement celle du Hadoop embarqué), le métastore Hive, l'écouteur OpenLineage, le fuseau UTC et des délais réseau adaptés à une machine lente.</dd>
+<dt>Pourquoi</dt><dd>Spark est le seul moteur qui offre, avec une même API, le traitement batch, le traitement en flux, le SQL et l'apprentissage automatique distribué : c'est ce qui permet de partager la logique entre les couches Lambda et avec le modèle.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Spark Structured Streaming</span><span class="ver">4.2.1</span><span class="role">Couche speed</span></div>
+<dl>
+<dt>Principe</dt><dd>Un flux est vu comme une table à laquelle s'ajoutent sans cesse des lignes ; la même requête DataFrame s'exécute par <b>micro-lots</b> successifs. Les offsets lus et l'état des agrégations sont enregistrés dans un <b>checkpoint</b> : après un arrêt, la requête reprend exactement là où elle s'était arrêtée. Combiné à un puits idempotent (Delta), cela donne une sémantique « exactement une fois ». Le <i>watermark</i> borne l'attente des événements tardifs.</dd>
+<dt>Dans le projet</dt><dd>Quatre requêtes : <code>bronze_stream</code> (Kafka → Delta en ajout, déclenchement toutes les 5 s, chiffrement des PII clients avant écriture), <code>silver_stream</code> (<code>foreachBatch</code> : analyse par type d'événement, validation GX, <code>MERGE</code> sur <code>event_id</code>, watermark de 10 min), <code>gold_stream</code> (toutes les 30 s, recalcule les minutes touchées avec 60 min de contexte pour les indicateurs) et <code>scoring_stream</code> (prédiction de chaque minute close). Les checkpoints sont stockés dans le bucket S3 <code>checkpoints</code>.</dd>
+</dl></div>
+
+<h2>Qualité des données</h2>
+
+<div class="tech"><div class="hd"><span class="nm">Great Expectations (GX Core)</span><span class="ver">1.25.0</span><span class="role">Contrôle à l'entrée de Silver</span></div>
+<dl>
+<dt>Principe</dt><dd>GX décrit la qualité attendue sous forme d'<b>attentes</b> déclaratives (« la colonne <code>price</code> est strictement positive », « <code>event_id</code> est unique »), regroupées en <b>suites</b>. L'exécution d'une suite sur un lot produit un rapport détaillé, règle par règle. GX supporte Spark 4 et le mode ANSI depuis la version 1.19.</dd>
+<dt>Dans le projet</dt><dd>Une suite JSON versionnée par table Silver, soit 11 suites dans <code>quality/expectations/</code>. Exemples : pour <code>trades</code>, prix et quantité positifs, horodatage non nul et pas dans le futur, symbole et plateforme autorisés, variation absolue sur une seconde inférieure à 20 %, <code>event_id</code> unique dans le lot ; pour <code>gold_spot</code>, once d'or entre 500 et 20 000 USD et écart à la dernière valeur inférieur à 5 % ; pour <code>clients</code>, pseudonyme au format hexadécimal de 64 caractères et <b>aucune colonne</b> nommée e-mail, téléphone, nom ou date de naissance. <code>cryptopulse/quality.py</code> exécute la suite, écrit les lignes valides dans Silver et les autres dans <code>silver.quarantine</code> avec les règles en échec, et consigne le résultat dans <code>ops.dq_results</code>. Le DAG échoue si plus de 5 % d'un lot batch part en quarantaine.</dd>
+<dt>Pourquoi</dt><dd>La qualité est vérifiée <i>avant</i> qu'une donnée n'atteigne les couches consommées par le modèle et les tableaux de bord, et chaque rejet reste consultable et explicable, plutôt que silencieusement ignoré.</dd>
+</dl></div>
+
+<h2>Analyse</h2>
+
+<div class="tech"><div class="hd"><span class="nm">Cube Spark SQL</span><span class="ver">Spark 4.2.1</span><span class="role">Analyse multidimensionnelle</span></div>
+<dl>
+<dt>Principe</dt><dd><code>GROUP BY CUBE(a, b, c, d)</code> calcule en une seule requête les agrégats de toutes les combinaisons de dimensions (2<sup>4</sup> = 16 regroupements), y compris les sous-totaux et le total général. <code>GROUPING_ID()</code> identifie le niveau d'agrégation de chaque ligne.</dd>
+<dt>Dans le projet</dt><dd><code>spark/sql/cube_market_daily.sql</code> croise par jour la classe d'actif, le symbole, la plateforme et la session de marché (Asie 00–08 UTC, Europe 08–13, US 13–21, Nuit 21–24, Week-end). Mesures : volume en USD, nombre de transactions, rendement, volatilité réalisée, liquidations en USD, alertes de choc et anomalies du modèle. Le résultat est écrit dans <code>gold.cube_market_daily</code>.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Trino</span><span class="ver">484</span><span class="role">Moteur SQL de restitution</span></div>
+<dl>
+<dt>Principe</dt><dd>Trino (ex-PrestoSQL) est un moteur SQL distribué à architecture MPP qui interroge les données là où elles sont, sans les copier, via des connecteurs. Il exécute les requêtes en mémoire, en pipeline, ce qui le rend adapté aux requêtes interactives des outils de BI.</dd>
+<dt>Dans le projet</dt><dd>Le connecteur <code>delta_lake</code> lit les tables Delta grâce au métastore partagé. Six vues alimentent les tableaux de bord : <code>v_btc_vs_gold</code>, <code>v_market_sessions</code>, <code>v_top_risky_clients</code>, <code>v_model_performance</code>, <code>v_model_comparison</code>, <code>v_reconciliation</code>. Des règles d'accès limiteront le rôle <code>analyst</code> à la lecture de Gold (phase 8).</dd>
+<dt>Pourquoi</dt><dd>Superset a besoin d'un point d'accès SQL rapide ; démarrer une session Spark pour chaque graphique serait trop lent. Trino fait ce travail en lisant directement les fichiers Delta.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Spark ML</span><span class="ver">4.2.1</span><span class="role">Apprentissage automatique distribué</span></div>
+<dl>
+<dt>Principe</dt><dd>Spark ML (paquet <code>pyspark.ml</code>) est la bibliothèque d'apprentissage de Spark fondée sur les DataFrame ; elle a remplacé l'ancienne API MLlib fondée sur les RDD, aujourd'hui en simple maintenance. Elle fournit des algorithmes distribués et un mécanisme de <b>pipeline</b> (étapes de préparation et modèle enchaînés, ajustés ensemble et appliqués identiquement à l'entraînement et à la prédiction).</dd>
+<dt>Dans le projet</dt><dd>Pipeline <code>Imputer → StringIndexer → VectorAssembler → StandardScaler → modèle</code> ; régression logistique, forêt aléatoire et GBT, comparés à une règle de référence ; recherche d'hyperparamètres par <code>TrainValidationSplit</code> ; <code>KMeans</code> pour la détection d'anomalies. Détails au chapitre 7.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">MLflow</span><span class="ver">3.18.0</span><span class="role">Suivi des expériences et registre</span></div>
+<dl>
+<dt>Principe</dt><dd>MLflow enregistre pour chaque <i>run</i> d'entraînement ses paramètres, métriques, artefacts (courbes, modèle sérialisé) et métadonnées. Son <b>registre de modèles</b> versionne les modèles et leur attribue des <b>alias</b> (les « stages » sont abandonnés en version 3).</dd>
+<dt>Dans le projet</dt><dd>Backend PostgreSQL, artefacts dans le bucket S3 <code>mlflow</code>. Chaque run consigne les hyperparamètres, l'AUC-PR, l'AUC-ROC, F1, précision et rappel, la matrice de confusion, les courbes PR et ROC, l'importance des variables, la version Delta des features et le commit Git. Le modèle promu reçoit l'alias <code>champion</code> ; le scoring charge <code>models:/vol_shock_classifier@champion</code>.</dd>
+</dl></div>
+
+<h2>Orchestration et lignage</h2>
+
+<div class="tech"><div class="hd"><span class="nm">Apache Airflow</span><span class="ver">3.4.0</span><span class="role">Orchestration des traitements</span></div>
+<dl>
+<dt>Principe</dt><dd>Airflow décrit les traitements comme des DAG Python : des tâches reliées par des dépendances, planifiées, relancées en cas d'échec et suivies dans une interface web. La version 3 sépare le serveur d'API (<code>airflow-apiserver</code>), le planificateur et le processeur de DAG, impose les imports <code>airflow.sdk</code>, remplace <code>execution_date</code> par <code>logical_date</code> et les SLA par les <b>Deadline Alerts</b>.</dd>
+<dt>Dans le projet</dt><dd>Trois DAG (détaillés au chapitre 6) avec LocalExecutor, <code>retries=3</code>, <code>retry_delay=5 min</code>, alerte de délai à 2 h et rappel d'échec vers le Pushgateway, d'où Grafana déclenche une alerte. Les jobs Spark sont soumis depuis Airflow avec un identifiant d'exécution propagé dans <code>_pipeline_run_id</code> et <code>ops.pipeline_runs</code>.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">OpenLineage</span><span class="ver">1.55.0</span><span class="role">Lignage des données</span></div>
+<dl>
+<dt>Principe</dt><dd>OpenLineage est un standard ouvert d'événements de lignage : chaque exécution de job émet ses jeux de données d'entrée et de sortie et leurs schémas. Un écouteur Spark et un fournisseur Airflow produisent ces événements automatiquement.</dd>
+<dt>Dans le projet</dt><dd>L'écouteur <code>openlineage-spark_2.13</code> (le jar <code>_2.12</code> ne se charge pas sous Spark 4) et le fournisseur Airflow sont actifs ; leurs événements sont écrits dans des fichiers en attendant leur envoi vers OpenMetadata en phase 8.</dd>
+</dl></div>
+
+<h2>Restitution et supervision</h2>
+
+<div class="tech"><div class="hd"><span class="nm">Apache Superset</span><span class="ver">6.1.0</span><span class="role">Tableaux de bord métier</span></div>
+<dl>
+<dt>Principe</dt><dd>Plateforme de BI open source : on déclare des jeux de données (tables ou requêtes SQL), on construit des graphiques sans code, on les assemble en tableaux de bord filtrables. Les résultats sont mis en cache.</dd>
+<dt>Dans le projet</dt><dd>Image dérivée avec le pilote <code>trino</code>. Quatre tableaux de bord — <i>Marchés crypto et or</i>, <i>Or numérique ?</i>, <i>Risque clients</i>, <i>Qualité du modèle</i> — sont générés par code (<code>scripts/build_superset_dashboards.py</code>), exportés en ZIP et importés automatiquement à chaque démarrage.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Grafana, Prometheus, Pushgateway, Kafka Exporter</span><span class="ver">13.3 / 3.15</span><span class="role">Temps réel et alertes</span></div>
+<dl>
+<dt>Principe</dt><dd>Prometheus collecte périodiquement (<i>scrape</i>) des métriques numériques exposées en HTTP et les stocke en séries temporelles ; le Pushgateway reçoit les métriques des traitements trop courts pour être collectés ; Kafka Exporter publie le retard des consommateurs. Grafana affiche des panneaux rafraîchis toutes les 5 s à partir de plusieurs sources (Prometheus, PostgreSQL) et évalue des règles d'alerte.</dd>
+<dt>Dans le projet</dt><dd>Tout est <b>provisionné en code</b> (<code>grafana/provisioning/</code>) : deux sources, deux tableaux de bord (marchés en temps réel, supervision technique) et sept alertes (source muette &gt; 60 s, or spot muet les jours ouvrés, service de collecte arrêté, retard Kafka &gt; 10 000 messages, quarantaine &gt; 1 %, probabilité de choc &gt; 0,7, échec ou délai dépassé dans Airflow). Aucune action manuelle n'est nécessaire après démarrage.</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Application web CryptoPulse</span><span class="ver">FastAPI 0.168</span><span class="role">Interface utilisateur unifiée</span></div>
+<dl>
+<dt>Principe</dt><dd>FastAPI est un cadre web Python asynchrone ; Uvicorn est son serveur ASGI. Le navigateur affiche une page unique en HTML, CSS et JavaScript sans dépendance externe.</dd>
+<dt>Dans le projet</dt><dd>Cinq pages : <i>Direct</i>, <i>Risque</i>, <i>Or</i>, <i>Clients</i>, <i>Outils</i>. Les données live viennent de <code>serving.*</code> (compte en lecture seule, cache de 3 s) ; les données historiques viennent des vues Trino, copiées sur disque et rafraîchies toutes les heures, de sorte qu'aucune page n'attend Trino. La page <i>Outils</i> renvoie vers Superset, Grafana, Airflow, MLflow, Trino, Spark, NiFi et SeaweedFS en indiquant lesquels sont joignables.</dd>
+</dl></div>
+
+<h2>Gouvernance, sécurité et infrastructure</h2>
+
+<div class="tech"><div class="hd"><span class="nm">OpenMetadata</span><span class="ver">2.1</span><span class="role">Catalogue de métadonnées (phase 8)</span></div>
+<dl>
+<dt>Principe</dt><dd>Catalogue central qui ingère les métadonnées de Kafka, Trino, PostgreSQL, Airflow, MLflow et Superset, et affiche le lignage de bout en bout, le glossaire métier, les propriétaires, les tags de sensibilité et les résultats de qualité.</dd>
+<dt>Prévu</dt><dd>Tags <code>PII.Sensitive</code>, <code>Tier.Gold</code>, <code>Domain.Market</code> / <code>Domain.Client</code>, glossaire, propriétaire par table, résultats GX poussés en Data Quality, lignage OpenLineage de <code>raw.crypto.trades</code> jusqu'à un tableau de bord. Version d'ingestion 2.1.0.1 (la 2.1.0.0 est défectueuse).</dd>
+</dl></div>
+
+<div class="tech"><div class="hd"><span class="nm">Docker Compose</span><span class="ver">profils</span><span class="role">Infrastructure reproductible</span></div>
+<dl>
+<dt>Dans le projet</dt><dd>Un seul fichier décrit 32 services, leurs dépendances, contrôles de santé, limites mémoire et délais d'arrêt. Les images maison (Spark avec Delta, Kafka, OpenLineage, PostgreSQL JDBC et GX ; Hive Metastore ; Superset ; ws-gateway ; serving-sink ; simulateur ; webapp) sont construites depuis <code>docker/</code> et <code>ingestion/</code>. Les paquets Python des jobs sont installés une fois dans un volume Docker. Les secrets viennent de <code>.env</code>.</dd>
+</dl></div>

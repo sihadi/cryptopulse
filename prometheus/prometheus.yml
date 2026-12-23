@@ -1,0 +1,17 @@
+# Collecte des métriques techniques (CAHIER_DES_CHARGES.md 7.5 ; EX-14).
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs: [{ targets: ["localhost:9090"] }]
+  - job_name: ws-gateway
+    static_configs: [{ targets: ["ws-gateway:8000"] }]
+  - job_name: serving-sink
+    static_configs: [{ targets: ["serving-sink:8000"] }]
+  - job_name: kafka
+    static_configs: [{ targets: ["kafka-exporter:9308"] }]
+  - job_name: pushgateway  # jobs Spark et alertes Airflow (cryptopulse/metrics.py)
+    honor_labels: true
+    static_configs: [{ targets: ["pushgateway:9091"] }]

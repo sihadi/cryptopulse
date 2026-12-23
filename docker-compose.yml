@@ -1,0 +1,860 @@
+# CryptoPulse — Docker Compose (versions épinglées : versions.yaml / CAHIER_DES_CHARGES.md section 2).
+# Profils : core | ml | orchestration | bi | gov | tools.  `make up` = core ml orchestration bi.
+# Aucun port n'est exposé hors interfaces web (CAHIER_DES_CHARGES.md 8.3).
+
+x-s3-etl-env: &s3-etl-env
+  AWS_ACCESS_KEY_ID: ${S3_ETL_ACCESS_KEY}
+  AWS_SECRET_ACCESS_KEY: ${S3_ETL_SECRET_KEY}
+  AWS_REGION: us-east-1
+  S3_ENDPOINT: ${S3_ENDPOINT}
+
+# Image Spark maison : construite par le seul service spark-master (deux builds parallèles
+# de la même image se corrompent : « unknown blob »). Les autres services la réutilisent.
+x-spark-common: &spark-common
+  image: cryptopulse/spark:4.2.1
+  pull_policy: never
+  init: true  # récolte les processus zombies : sans lui, docker stop échoue sur les jobs Spark
+  volumes:
+    - ./:/opt/cryptopulse
+    # réglages Spark lus depuis le dépôt (sans rebuild de l'image) ; l'image en garde une copie par défaut
+    - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+  environment: &spark-env
+    <<: *s3-etl-env
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    POSTGRES_DB: ${POSTGRES_DB}
+    PSEUDO_SECRET: ${PSEUDO_SECRET}
+    SPARK_MASTER_URL: spark://spark-master:7077
+    TRINO_HOST: trino
+    TRINO_PORT: "8080"
+    PUSHGATEWAY_URL: http://pushgateway:9091  # métriques des jobs Spark et alertes Airflow (P7)
+    MLFLOW_TRACKING_URI: http://mlflow:5000
+    MLFLOW_DFS_TMP: s3a://checkpoints/mlflow_tmp  # modèles Spark lus/écrits par MLflow (P5)
+    # un redémarrage du serveur MLflow prend ~10 min sur ce disque : le client réessaie au lieu d'échouer
+    MLFLOW_HTTP_REQUEST_MAX_RETRIES: "10"
+    MLFLOW_HTTP_REQUEST_BACKOFF_FACTOR: "2"
+
+# Paquets Python des jobs (Great Expectations, MLflow) lus depuis un volume Docker : le montage Windows est trop lent (Q-49)
+x-job-volumes: &job-volumes
+  - ./:/opt/cryptopulse
+  - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+  - job-deps:/opt/jobdeps:ro
+
+# Airflow 3.4.0 dans l'image Spark (paquets isolés dans le volume airflow-deps, `make airflow-deps`, Q-45) : les tâches lancent
+# directement les jobs Spark, sans socket Docker. AIRFLOW_HOME = data/airflow (ignoré par Git), partagé par les services.
+x-airflow-common: &airflow-common
+  <<: *spark-common
+  profiles: [orchestration]
+  restart: unless-stopped
+  volumes:
+    - ./:/opt/cryptopulse
+    - ./conf/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+    - airflow-deps:/opt/airflowdeps:ro
+    - job-deps:/opt/jobdeps:ro
+  environment:
+    <<: *spark-env
+    PYTHONPATH: /opt/airflowdeps:/opt/cryptopulse/airflow/dags
+    AIRFLOW_HOME: /opt/cryptopulse/data/airflow
+    AIRFLOW__CORE__DAGS_FOLDER: /opt/cryptopulse/airflow/dags
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__PARALLELISM: "2"
+    AIRFLOW__CORE__DEFAULT_TIMEZONE: utc
+    AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT: "300"  # imports lents depuis le disque de développement
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_USERS: "admin:admin,viewer:viewer"
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY}
+    AIRFLOW__API__WORKERS: "1"
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+    AIRFLOW__DAG_PROCESSOR__DAG_FILE_PROCESSOR_TIMEOUT: "300"
+    AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+    AIRFLOW__OPENLINEAGE__NAMESPACE: cryptopulse
+    AIRFLOW__OPENLINEAGE__TRANSPORT: '{"type": "file", "log_file_path": "/opt/cryptopulse/data/airflow/openlineage-airflow.jsonl", "append": true}'
+    ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+
+services:
+  # ------------------------------------------------------------------ core : bus d'événements
+  kafka:
+    image: apache/kafka:4.4.0
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 180s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    hostname: kafka
+    environment:
+      CLUSTER_ID: cryptopulse-kraft-0001
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      # Sans ce réglage, l'image écrit dans /tmp/kafka-logs (couche du conteneur) : topics et messages perdus à
+      # chaque recréation, le volume kafka-data restant vide (Q-18).
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Disque lent (Q-12) : les événements du contrôleur KRaft dépassent 2 s ; avec les défauts (heartbeat 2 s,
+      # session 9 s) le broker perd le contrôleur et les partitions deviennent injoignables (Q-14).
+      KAFKA_BROKER_HEARTBEAT_INTERVAL_MS: "5000"
+      KAFKA_BROKER_SESSION_TIMEOUT_MS: "60000"
+      # Réplication des métadonnées contrôleur -> broker (Raft) : défauts à 2 s, trop courts sur ce disque.
+      KAFKA_CONTROLLER_QUORUM_REQUEST_TIMEOUT_MS: "10000"
+      KAFKA_CONTROLLER_QUORUM_FETCH_TIMEOUT_MS: "20000"
+      KAFKA_CONTROLLER_QUORUM_ELECTION_TIMEOUT_MS: "10000"
+      # Au redémarrage, relire le journal de métadonnées dépasse les 60 s par défaut : le broker abandonnait
+      # (« unable to register with the controller quorum ») et il fallait le relancer à la main (Q-14).
+      KAFKA_INITIAL_BROKER_REGISTRATION_TIMEOUT_MS: "600000"
+      KAFKA_NUM_RECOVERY_THREADS_PER_DATA_DIR: 4  # relit les partitions en parallèle après arrêt brutal (Q-36)
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx1g
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      # L'outil de contrôle est une JVM : sur le disque lent chargé (Q-12), son seul démarrage dépasse 10 s alors
+      # que le broker répond (mesuré : 1 min 54 pour kafka-topics --list, dont 6 s de CPU).
+      interval: 30s
+      timeout: 90s
+      retries: 10
+      start_period: 300s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  kafka-init:
+    # Crée les topics raw.* (auto.create.topics.enable=false) puis s'arrête.
+    image: apache/kafka:4.4.0
+    profiles: [core]
+    depends_on:
+      kafka: { condition: service_healthy }
+    entrypoint: ["/bin/bash", "/docker/create-topics.sh"]
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+    volumes:
+      - ./docker/kafka:/docker:ro
+    restart: "no"
+
+  ws-gateway:
+    # Ingestion temps réel : WebSocket Binance (repli REST automatique) -> raw.crypto.trades / raw.gold.token.
+    image: cryptopulse/ws-gateway:0.1.0
+    build:
+      context: .
+      dockerfile: ingestion/ws_gateway/Dockerfile
+    profiles: [core]
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      BINANCE_SYMBOLS: ${BINANCE_SYMBOLS:-BTCUSDT,ETHUSDT,SOLUSDT,PAXGUSDT}
+      USE_REST_FALLBACK: ${USE_REST_FALLBACK:-false}
+      REST_POLL_SECONDS: "1.5"
+    restart: unless-stopped
+    mem_limit: 256m
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:8.1.0
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 30s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: PLAINTEXT://kafka:9092
+      SCHEMA_REGISTRY_HEAP_OPTS: -Xms256m -Xmx512m
+      # disque lent (Q-12) : l'élection du leader via Kafka peut dépasser le défaut de 60 s
+      SCHEMA_REGISTRY_KAFKASTORE_INIT_TIMEOUT_MS: "300000"
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8081/subjects > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 600s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  connect:
+    image: quay.io/debezium/connect:3.7
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 60s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    depends_on:
+      kafka: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: cryptopulse-connect
+      CONFIG_STORAGE_TOPIC: _connect_configs
+      OFFSET_STORAGE_TOPIC: _connect_offsets
+      STATUS_STORAGE_TOPIC: _connect_statuses
+      CONFIG_STORAGE_REPLICATION_FACTOR: 1
+      OFFSET_STORAGE_REPLICATION_FACTOR: 1
+      STATUS_STORAGE_REPLICATION_FACTOR: 1
+      HEAP_OPTS: -Xms256m -Xmx768m
+      # Secrets du connecteur lus dans l'environnement du worker (`${env:POSTGRES_PASSWORD}` dans
+      # connect/debezium-clients.json) : aucun mot de passe dans Git ni dans l'API Connect (Q-24).
+      # Seul le connecteur PostgreSQL est chargé : l'image en embarque une dizaine (~1 min chacun sur disque lent).
+      # plugin.path désigne un dossier PARENT de plugins : on y lie uniquement debezium-connector-postgres.
+      CONNECT_PLUGIN_PATH: /tmp/connect-plugins
+      CONNECT_CONFIG_PROVIDERS: env
+      CONNECT_CONFIG_PROVIDERS_ENV_CLASS: org.apache.kafka.common.config.provider.EnvVarConfigProvider
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    # disque lent (Q-12) : si Kafka n'est pas encore joignable, Connect s'arrête (« Timed out waiting for a node
+    # assignment ») ; on le relance au lieu de le laisser arrêté (Q-20).
+    entrypoint:
+      - bash
+      - -c
+      - mkdir -p /tmp/connect-plugins && ln -sfn /kafka/connect/debezium-connector-postgres /tmp/connect-plugins/ && exec /docker-entrypoint.sh start
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8083/ > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 12
+      start_period: 600s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  connect-init:
+    # Enregistre (PUT idempotent) le connecteur Debezium clients/orders/positions -> cdc.public.*, puis s'arrête.
+    image: quay.io/debezium/connect:3.7
+    profiles: [core]
+    depends_on:
+      connect: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    entrypoint:
+      - bash
+      - -c
+      - >-
+        for i in $$(seq 1 180); do curl -fsS -o /dev/null http://connect:8083/connectors && break;
+        echo "attente de l'API Connect ($$i/180)"; sleep 10; done;
+        curl -fsS -X PUT -H 'Content-Type: application/json' --data @/cryptopulse/connect/debezium-clients.json
+        http://connect:8083/connectors/cryptopulse-clients/config && echo &&
+        sleep 20 && curl -sS http://connect:8083/connectors/cryptopulse-clients/status
+    volumes:
+      - ./connect:/cryptopulse/connect:ro
+    restart: "no"
+
+  order-simulator:
+    # Clients Faker (50 000 au premier démarrage) puis ~20 ordres/s au prix Binance réel (CAHIER_DES_CHARGES.md 6.3).
+    image: cryptopulse/order-simulator:0.1.0
+    build:
+      context: .
+      dockerfile: ingestion/order_simulator/Dockerfile
+    profiles: [core]
+    depends_on:
+      postgres: { condition: service_healthy }
+    environment:
+      PGHOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      N_CLIENTS: ${N_CLIENTS:-50000}
+      ORDERS_PER_SECOND: ${ORDERS_PER_SECOND:-20}
+    restart: unless-stopped
+    mem_limit: 256m
+
+  nifi:
+    image: apache/nifi:2.13.0
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 120s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    # Pont Python désactivé (Q-20) : sur disque lent il ne répond pas à temps (« Failed to start Python Bridge ») et
+    # NiFi s'arrête. Les flux du projet (InvokeHTTP -> JoltTransformJSON -> PublishKafka) n'utilisent aucun processeur
+    # Python. start.sh de l'image décommente nifi.python.command : on lance une copie sans cette ligne.
+    entrypoint:
+      - sh
+      - -c
+      - >-
+        sed -i 's/^nifi.python.command=/#nifi.python.command=/' conf/nifi.properties &&
+        sed '/uncomment "nifi.python.command"/d' ../scripts/start.sh > /tmp/start.sh &&
+        exec bash /tmp/start.sh
+    depends_on:
+      kafka: { condition: service_healthy }
+    environment:
+      NIFI_WEB_HTTPS_PORT: "8443"
+      NIFI_WEB_PROXY_HOST: localhost:8443
+      SINGLE_USER_CREDENTIALS_USERNAME: ${NIFI_USERNAME}
+      SINGLE_USER_CREDENTIALS_PASSWORD: ${NIFI_PASSWORD}
+      NIFI_JVM_HEAP_INIT: 512m
+      NIFI_JVM_HEAP_MAX: 1g
+      # disque lent (Q-12) : Jetty abandonne le scan des annotations d'une webapp après 60 s par défaut ; la webapp
+      # « content viewer » ne démarre pas et NiFi s'arrête (NullPointerException webContentViewerServletContext).
+      # Variable lue par la JVM de NiFi lancée par le bootstrap (Q-20).
+      JAVA_TOOL_OPTIONS: -Dorg.eclipse.jetty.annotations.maxWait=900
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./nifi/flows:/opt/cryptopulse/nifi/flows:ro
+    mem_limit: 1536m
+    healthcheck:
+      # NiFi écoute sur l'adresse du conteneur (pas sur 127.0.0.1) et son certificat couvre « localhost » : on vise
+      # l'adresse du conteneur avec le nom localhost. /access/config exige une authentification (401) ;
+      # /authentication/configuration répond 200 sans jeton (Q-20).
+      test: ["CMD-SHELL", "curl -ks --resolve localhost:8443:$$(hostname -i | cut -d' ' -f1) -o /dev/null -w '%{http_code}' https://localhost:8443/nifi-api/authentication/configuration | grep -q 200"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 600s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  # ------------------------------------------------------------------ core : stockage
+  postgres:
+    image: postgres:17
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 120s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_wal_senders=10", "-c", "max_replication_slots=10",
+              "-c", "checkpoint_timeout=2min", "-c", "max_wal_size=256MB",  # récupération courte après arrêt brutal (Q-36)
+              "-c", "recovery_init_sync_method=syncfs"]  # une synchro globale au lieu d'une par fichier (Q-54)
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      METASTORE_DB_PASSWORD: ${METASTORE_DB_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 300s  # initdb lent sur disque externe USB (voir OPEN_QUESTIONS Q-12)
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.48
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 60s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    hostname: seaweedfs
+    entrypoint: ["/bin/sh", "/docker/entrypoint.sh"]
+    environment:
+      S3_ADMIN_ACCESS_KEY: ${S3_ADMIN_ACCESS_KEY}
+      S3_ADMIN_SECRET_KEY: ${S3_ADMIN_SECRET_KEY}
+      S3_INGEST_ACCESS_KEY: ${S3_INGEST_ACCESS_KEY}
+      S3_INGEST_SECRET_KEY: ${S3_INGEST_SECRET_KEY}
+      S3_ETL_ACCESS_KEY: ${S3_ETL_ACCESS_KEY}
+      S3_ETL_SECRET_KEY: ${S3_ETL_SECRET_KEY}
+      S3_ANALYST_ACCESS_KEY: ${S3_ANALYST_ACCESS_KEY}
+      S3_ANALYST_SECRET_KEY: ${S3_ANALYST_SECRET_KEY}
+    ports:
+      - "9333:9333"   # interface web du master
+    volumes:
+      - seaweed-data:/data
+      - ./docker/seaweedfs:/docker:ro
+      - ./security:/security:ro
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 8333 && wget -q -O /dev/null http://localhost:9333/cluster/status"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  s3-init:
+    image: chrislusf/seaweedfs:4.48
+    profiles: [core]
+    depends_on:
+      seaweedfs: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "/docker/s3-init.sh"]
+    volumes:
+      - ./docker/seaweedfs:/docker:ro
+    restart: "no"
+
+  hive-metastore:
+    image: cryptopulse/hive-metastore:4.2.0
+    build:
+      context: .
+      dockerfile: docker/hive/Dockerfile
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 60s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    depends_on:
+      postgres: { condition: service_healthy }
+      s3-init: { condition: service_completed_successfully }
+    environment:
+      <<: *s3-etl-env
+      SERVICE_NAME: metastore
+      DB_DRIVER: postgres
+      METASTORE_DB_PASSWORD: ${METASTORE_DB_PASSWORD}
+      HADOOP_CLIENT_OPTS: -Xmx768m
+    volumes:
+      - ./conf/hive/metastore-site.xml:/opt/hive/conf/metastore-site.xml:ro
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/localhost/9083'"]
+      interval: 15s
+      timeout: 5s
+      retries: 15
+      start_period: 600s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  # ------------------------------------------------------------------ core : traitement
+  spark-master:
+    <<: *spark-common
+    build:
+      context: .
+      dockerfile: docker/spark/Dockerfile
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 30s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    hostname: spark-master
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master", "--host", "spark-master"]
+    ports:
+      - "8080:8080"   # UI Spark master
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8080/json/ | grep -q ALIVE"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 600s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  spark-worker:
+    <<: *spark-common
+    profiles: [core]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 60s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    hostname: spark-worker
+    depends_on:
+      spark-master: { condition: service_healthy }
+    command: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077",
+              "--memory", "${SPARK_WORKER_MEMORY:-4g}", "--cores", "${SPARK_WORKER_CORES:-2}"]
+    mem_limit: 5g
+    healthcheck:
+      # le JSON du worker n'a pas de champ status : sain = enregistré auprès d'un master
+      test: ["CMD-SHELL", "curl -fs http://localhost:8081/json/ | grep -q 'spark://spark-master:7077'"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 600s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  # ------------------------------------------------------------------ streaming : requêtes Structured Streaming
+  # Profil à part (OPEN_QUESTIONS Q-13) : démarré par `make stream` une fois le socle sain ; supervisé par
+  # Airflow (streaming_supervisor) en P6. Driver en mode client dans ce conteneur, exécuteurs sur spark-worker.
+  bronze-stream:
+    <<: *spark-common
+    profiles: [streaming]
+    stop_grace_period: 90s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    depends_on:
+      spark-master: { condition: service_healthy }
+      hive-metastore: { condition: service_healthy }
+      kafka-init: { condition: service_completed_successfully }
+    # *_MASTER_URL=local[N] (.env) : une seule JVM au lieu de driver + exécuteur, sur une machine courte en RAM (Q-43)
+    command: ["sh", "-c", "SPARK_MASTER_URL=${BRONZE_MASTER_URL:-spark://spark-master:7077} BRONZE_MAX_OFFSETS=${BRONZE_MAX_OFFSETS:-50000} STREAM_DRIVER_MEMORY=${BRONZE_DRIVER_MEMORY:-1g} exec python /opt/cryptopulse/spark/jobs/bronze_stream.py"]
+    restart: unless-stopped
+    mem_limit: ${BRONZE_MEM_LIMIT:-1536m}
+
+  silver-stream:
+    <<: *spark-common
+    profiles: [streaming]
+    volumes: *job-volumes
+    stop_grace_period: 90s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    depends_on:
+      spark-master: { condition: service_healthy }
+      hive-metastore: { condition: service_healthy }
+    # Great Expectations (driver seulement) vient du volume job-deps tant que l'image n'est pas reconstruite (Q-35, Q-49).
+    # SILVER_MARKET_EPOCH (.env) : repartir des derniers événements Bronze avec un nouveau checkpoint (Q-41).
+    command: ["sh", "-c", "SILVER_MARKET_EPOCH=${SILVER_MARKET_EPOCH:-} SILVER_MAX_FILES=${SILVER_MAX_FILES:-1000} SPARK_MASTER_URL=${SILVER_MASTER_URL:-spark://spark-master:7077} STREAM_DRIVER_MEMORY=${SILVER_DRIVER_MEMORY:-1g} PYTHONPATH=$$PYTHONPATH:/opt/jobdeps exec python /opt/cryptopulse/spark/jobs/silver_stream.py"]
+    restart: unless-stopped
+    mem_limit: ${SILVER_MEM_LIMIT:-1536m}
+
+  # P5 : speed Silver → Gold (gold_stream) + scoring du champion MLflow chaque minute, dans UNE application Spark
+  # locale (le worker n'a que 2 cœurs, pris par bronze et silver) ; MLflow vient du volume job-deps (Q-39, Q-49).
+  scoring-stream:
+    <<: *spark-common
+    profiles: [streaming]
+    volumes: *job-volumes
+    stop_grace_period: 90s
+    depends_on:
+      hive-metastore: { condition: service_healthy }
+    command: ["sh", "-c", "PYTHONPATH=$$PYTHONPATH:/opt/jobdeps SPARK_MASTER_URL=local[2] SCORING_MAX_LAG_MINUTES=${SCORING_MAX_LAG_MINUTES:-10} exec python /opt/cryptopulse/spark/jobs/scoring_stream.py"]
+    restart: unless-stopped
+    mem_limit: 4000m  # JVM 1 Go + Python (MLflow) + 2 workers pandas des features sur 8 jours : 2,5 Go → OOM
+
+  # Job ponctuel (profil batch) : archives data/landing → bronze.batch_* ; `make bronze-batch`, Airflow en P6.
+  bronze-batch:
+    <<: *spark-common
+    profiles: [batch]
+    depends_on:
+      spark-master: { condition: service_healthy }
+      hive-metastore: { condition: service_healthy }
+    command: ["python", "/opt/cryptopulse/spark/jobs/bronze_batch.py"]
+    restart: "no"
+    mem_limit: 1536m
+
+  # ------------------------------------------------------------------ bi : SQL de restitution
+  trino:
+    image: trinodb/trino:484
+    profiles: [bi]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 60s  # arrêt propre, évite la récupération au démarrage (Q-36)
+    depends_on:
+      hive-metastore: { condition: service_healthy }
+    environment:
+      <<: *s3-etl-env
+      TRINO_MLFLOW_USER: ${POSTGRES_USER}
+      TRINO_MLFLOW_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "8085:8080"   # UI Trino
+    volumes:
+      - ./conf/trino/catalog:/etc/trino/catalog:ro
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "/usr/lib/trino/bin/health-check"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 600s
+      start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
+
+  superset:  # importe les 4 tableaux de bord (superset/dashboards/*.zip) à chaque démarrage
+    image: cryptopulse/superset:6.1.0
+    build:
+      context: .
+      dockerfile: docker/superset/Dockerfile
+    profiles: [bi]
+    depends_on:
+      postgres: { condition: service_healthy }
+    entrypoint: ["/bin/bash", "/app/bootstrap.sh"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD}
+    ports:
+      - "${SUPERSET_HOST_PORT:-8088}:8088"
+    volumes:
+      - ./superset/dashboards:/opt/dashboards:ro
+    restart: unless-stopped
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "python", "-S", "-c", "import urllib.request as u; u.urlopen('http://localhost:8088/health', timeout=8)"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 900s
+
+  # P7 : prix, primes et liquidations en direct, Kafka -> PostgreSQL serving.* (Q-51)
+  serving-sink:
+    image: cryptopulse/serving-sink:0.1.0
+    build:
+      context: .
+      dockerfile: ingestion/serving_sink/Dockerfile
+    profiles: [bi]
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      PGHOST: postgres
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+    restart: unless-stopped
+    mem_limit: 256m
+
+  webapp:  # application web CryptoPulse : pages du projet et accès aux outils
+    image: cryptopulse/webapp:0.1.0
+    build:
+      context: .
+      dockerfile: webapp/Dockerfile
+    profiles: [bi]
+    environment:
+      PGHOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}  # compte en lecture seule sur serving.*
+      SUPERSET_HOST_PORT: ${SUPERSET_HOST_PORT:-8088}
+      GRAFANA_HOST_PORT: ${GRAFANA_HOST_PORT:-3000}
+      MLFLOW_HOST_PORT: ${MLFLOW_HOST_PORT:-5000}
+      AIRFLOW_HOST_PORT: ${AIRFLOW_HOST_PORT:-8086}
+    ports:
+      - "${WEBAPP_HOST_PORT:-8090}:8000"
+    volumes:
+      - webapp-data:/data  # dernière copie des vues Trino
+    restart: unless-stopped
+    mem_limit: 256m
+
+  prometheus:
+    image: prom/prometheus:v3.15.1
+    profiles: [bi]
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus",
+              "--storage.tsdb.retention.time=7d"]
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 120s
+
+  pushgateway:
+    image: prom/pushgateway:v1.11.5
+    profiles: [bi]
+    restart: unless-stopped
+    mem_limit: 128m
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.12.0
+    profiles: [bi]
+    depends_on:
+      kafka: { condition: service_healthy }
+    command: ["--kafka.server=kafka:9092"]
+    restart: unless-stopped
+    mem_limit: 128m
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    profiles: [bi]
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_USERS_DEFAULT_LANGUAGE: fr-FR
+      GF_DATE_FORMATS_DEFAULT_TIMEZONE: UTC
+      GF_DASHBOARDS_MIN_REFRESH_INTERVAL: 5s
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/json/marches_temps_reel.json
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"  # aucun téléchargement de plugin au démarrage
+      POSTGRES_DB: ${POSTGRES_DB}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD}
+    ports:
+      - "${GRAFANA_HOST_PORT:-3000}:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    tmpfs:  # tout Grafana est provisionné par le dépôt : base en mémoire, sinon plus de 30 min de migrations (Q-53)
+      - /var/lib/grafana:uid=472,gid=0,mode=0775
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health | grep -q ok"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 300s
+
+  # ------------------------------------------------------------------ ml : suivi des modèles
+  mlflow:
+    # Pas d'image dédiée : sur le disque de développement, l'export d'une image construite échoue après 2 h 30
+    # (« lease does not exist », Q-39). On réutilise l'image Spark (Python 3.12) et les paquets de
+    # docker/mlflow/requirements.txt installés une fois dans .mlflowdeps/ (`make mlflow-deps`, non versionné).
+    # docker/mlflow/Dockerfile reste la recette d'image pour une machine normale.
+    image: cryptopulse/spark:4.2.1
+    pull_policy: never
+    profiles: [ml]
+    restart: unless-stopped  # repart seul au redémarrage de Docker (Q-36)
+    stop_grace_period: 30s
+    depends_on:
+      postgres: { condition: service_healthy }
+      seaweedfs: { condition: service_healthy }
+    volumes:
+      - ./.mlflowdeps:/opt/mlflowdeps:ro
+    environment:
+      <<: *s3-etl-env
+      PYTHONPATH: /opt/mlflowdeps
+      MLFLOW_S3_ENDPOINT_URL: ${S3_ENDPOINT}
+      # Pas de file de jobs GenAI : 10 consommateurs huey (~220 Mo chacun) saturaient 2 Go (Q-39).
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+    entrypoint: ["python", "-m", "mlflow"]
+    command: >-
+      server --host 0.0.0.0 --port 5000
+      --backend-store-uri postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/mlflow
+      --artifacts-destination s3://mlflow/artifacts --serve-artifacts
+      --allowed-hosts "*" --workers 1
+    ports:
+      - "${MLFLOW_HOST_PORT:-5000}:5000"   # UI MLflow (port hôte réglable : 5000 souvent déjà pris)
+    mem_limit: 2g  # 1 Go : processus serveur tué (-9) pendant l'envoi des artefacts d'un entraînement
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=8)"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 600s
+      start_interval: 5s
+
+  # ------------------------------------------------------------------ gov : catalogue et lignage (P8)
+  openmetadata-db:
+    # MySQL 8 stocke les métadonnées OpenMetadata (tables, topics, dashboards, lignage, tags).
+    image: mysql:8.0
+    profiles: [gov]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      MYSQL_ROOT_PASSWORD: ${OPENMETADATA_DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: openmetadata
+      MYSQL_USER: ${OPENMETADATA_DB_USER}
+      MYSQL_PASSWORD: ${OPENMETADATA_DB_PASSWORD}
+    command: ["--default-authentication-plugin=mysql_native_password"]
+    volumes:
+      - openmetadata-db-data:/var/lib/mysql
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "${OPENMETADATA_DB_USER}", "-p${OPENMETADATA_DB_PASSWORD}"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+      start_interval: 5s
+
+  openmetadata-opensearch:
+    # Index de recherche OpenMetadata (recherche des actifs, tags, glossaire).
+    image: opensearchproject/opensearch:2.17.0
+    profiles: [gov]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      discovery.type: single-node
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - openmetadata-opensearch-data:/usr/share/opensearch/data
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=1s > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 120s
+      start_interval: 5s
+
+  openmetadata-server:
+    # Serveur OpenMetadata 2.1.x : catalogue, glossaire, tags, propriétaire par table, UI sur :8585.
+    image: openmetadata/server:2.1.2
+    profiles: [gov]
+    restart: unless-stopped
+    stop_grace_period: 60s
+    depends_on:
+      openmetadata-db: { condition: service_healthy }
+      openmetadata-opensearch: { condition: service_healthy }
+    environment:
+      DB_DRIVER_CLASS: com.mysql.cj.jdbc.Driver
+      DB_HOST: openmetadata-db
+      DB_PORT: "3306"
+      OM_DATABASE: openmetadata
+      DB_USER: ${OPENMETADATA_DB_USER}
+      DB_USER_PASSWORD: ${OPENMETADATA_DB_PASSWORD}
+      SEARCH_TYPE: opensearch
+      ELASTICSEARCH_HOST: openmetadata-opensearch
+      ELASTICSEARCH_PORT: "9200"
+      ELASTICSEARCH_SCHEME: http
+      AUTHORIZATION_ENABLED: "false"
+      AUTHORIZER_CLASS_NAME: org.openmetadata.service.security.DefaultAuthorizer
+      JWT_TOKEN: ${OPENMETADATA_JWT_TOKEN}
+      LOG_LEVEL: INFO
+    ports:
+      - "8585:8585"   # UI OpenMetadata (interne au réseau Docker ; exposée pour la consultation manuelle)
+    mem_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8585/api/v1/system/health > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 30
+      start_period: 300s
+      start_interval: 5s
+
+  openmetadata-ingestion:
+    # Lance une fois les workflows d'ingestion de gouvernance (Kafka, Trino, PostgreSQL, Airflow, MLflow,
+    # Superset) définis dans governance/openmetadata/ingestion/. S'arrête à la fin.
+    build:
+      context: .
+      dockerfile: docker/openmetadata/Dockerfile
+    profiles: [gov]
+    image: cryptopulse/openmetadata-ingestion:0.1.0
+    depends_on:
+      openmetadata-server: { condition: service_healthy }
+    environment:
+      OPENMETADATA_SERVER_URL: http://openmetadata-server:8585/api
+      OPENMETADATA_JWT_TOKEN: ${OPENMETADATA_JWT_TOKEN}
+    volumes:
+      - ./governance/openmetadata:/opt/cryptopulse/governance/openmetadata:ro
+    restart: "no"
+    entrypoint: ["sh", "-c", "for f in /opt/cryptopulse/governance/openmetadata/ingestion/*.yml; do echo \">>> ingestion $$f\"; metadata ingest -c \"$$f\" || exit 1; done"]
+    mem_limit: 1g
+
+  # ------------------------------------------------------------------ orchestration : Airflow 3.4 (P6)
+  airflow-init:
+    <<: *airflow-common
+    depends_on:
+      postgres: { condition: service_healthy }
+    command: ["python", "-m", "airflow", "db", "migrate"]
+    restart: "no"
+    mem_limit: 1g
+
+  airflow-apiserver:
+    <<: *airflow-common
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    command: ["python", "-m", "airflow", "api-server", "--port", "8080"]
+    ports:
+      - "${AIRFLOW_HOST_PORT:-8086}:8080"
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD", "python", "-S", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/api/v2/monitor/health', timeout=8)"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 900s
+
+  airflow-scheduler:  # LocalExecutor : les jobs Spark des DAG tournent dans ce conteneur
+    <<: *airflow-common
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    command: ["python", "-m", "airflow", "scheduler"]
+    mem_limit: ${AIRFLOW_SCHEDULER_MEM_LIMIT:-6g}
+    healthcheck:
+      test: ["CMD", "python", "-S", "-c", "import urllib.request as u; u.urlopen('http://localhost:8974/health', timeout=8)"]
+      interval: 20s
+      timeout: 10s
+      retries: 15
+      start_period: 900s
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    depends_on:
+      airflow-init: { condition: service_completed_successfully }
+    command: ["python", "-m", "airflow", "dag-processor"]
+    mem_limit: 1g
+
+  # ------------------------------------------------------------------ tools : tests et CI locale
+  dev:
+    <<: *spark-common
+    profiles: [tools]
+    volumes: *job-volumes
+    environment:
+      <<: *spark-env
+      GRAFANA_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-}
+    command: ["sleep", "infinity"]
+    mem_limit: ${DEV_MEM_LIMIT:-5g}
+
+volumes:
+  airflow-deps:
+  job-deps:
+  webapp-data:
+  prometheus-data:
+  kafka-data:
+  pg-data:
+  seaweed-data:
+  openmetadata-db-data:
+  openmetadata-opensearch-data:

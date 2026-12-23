@@ -1,0 +1,136 @@
+# CryptoPulse — plateforme décisionnelle Big Data (crypto + or)
+
+> *« Quels actifs (crypto ou or) vont subir un choc de volatilité dans les 15 prochaines minutes,
+> et quels clients y sont trop exposés ? »*
+
+Plateforme de bout en bout : ingestion en flux (WebSocket, REST, CDC) et historique, lakehouse Delta Lake
+en médaillon Bronze / Silver / Gold sur SeaweedFS, qualité Great Expectations, architecture Lambda,
+cube Spark SQL, modèle Spark MLlib suivi dans MLflow, orchestration Airflow, restitution Superset et Grafana,
+gouvernance OpenMetadata et RGPD.
+
+Le cahier des charges exécutable est [CAHIER_DES_CHARGES.md](CAHIER_DES_CHARGES.md). L'avancement est suivi dans
+[TRACEABILITY.md](TRACEABILITY.md) et les validations de phase dans [VALIDATIONS.md](VALIDATIONS.md).
+
+## Démarrage
+
+Prérequis : WSL2 (Ubuntu) ou Linux, Docker Desktop / Docker Engine avec **au moins 12 Go de RAM** alloués,
+`make`, `python3`.
+
+```bash
+make env      # crée .env depuis .env.example — remplacez ensuite toutes les valeurs change-me
+make job-deps airflow-deps   # une seule fois : paquets Python des jobs et d'Airflow, dans des volumes Docker
+make up       # construit les images et démarre core + ml + orchestration + bi, attend qu'ils soient sains
+make status   # tous les services doivent être OK
+```
+
+Autres commandes : `make versions` (versions réellement exécutées), `make test` (ruff + tests unitaires),
+`make itest -k smoke` (tests d'intégration), `make down`, `make clean` (supprime aussi les volumes).
+
+### Conseils Windows / WSL2
+
+- Travaillez dans un terminal Ubuntu (WSL2) : `cd /mnt/c/.../cryptopulse`.
+- Allouez la mémoire à WSL2 dans `%UserProfile%\.wslconfig` : `[wsl2]` puis `memory=12GB`, puis `wsl --shutdown`.
+- Les images et volumes Docker occupent plusieurs dizaines de Go : placez le disque de Docker Desktop sur un
+  disque qui a de la place (*Settings → Resources → Advanced → Disk image location*).
+
+## Ports (interfaces web uniquement)
+
+| Service | URL | Profil |
+|---|---|---|
+| Spark master | http://localhost:8080 | core |
+| NiFi | https://localhost:8443/nifi (identifiants `.env`) | core |
+| SeaweedFS (master) | http://localhost:9333 | core |
+| Trino | http://localhost:8085 | bi |
+| Grafana | http://localhost:3000 (compte `admin`, mot de passe `GRAFANA_ADMIN_PASSWORD` du `.env`) | bi |
+| Application CryptoPulse | http://localhost:8090 | bi |
+| Superset | http://localhost:8088 (compte `admin`, mot de passe `SUPERSET_ADMIN_PASSWORD` du `.env`) | bi |
+| OpenMetadata | http://localhost:8585 (catalogue, glossaire, tags, lignage) | gov |
+| Airflow | http://localhost:8086 (comptes `admin` et `viewer`, mots de passe générés dans `data/airflow/simple_auth_manager_passwords.json.generated`) | orchestration |
+
+Kafka, PostgreSQL, le Schema Registry, Kafka Connect et le Hive Metastore ne sont joignables que sur le
+réseau Docker interne.
+
+## Profils Docker Compose
+
+| Profil | Services | Mémoire indicative |
+|---|---|---|
+| `core` | kafka, schema-registry, connect, nifi, postgres, seaweedfs, s3-init, hive-metastore, spark-master, spark-worker (+ ws-gateway, order-simulator en P1) | ~8 Go |
+| `ml` | mlflow (P5) | ~0,5 Go |
+| `orchestration` | airflow-init, airflow-apiserver, airflow-scheduler, airflow-dag-processor | ~2 Go au repos, jusqu'à 6 Go pendant un job Spark |
+| `bi` | trino (+ superset, grafana, prometheus, pushgateway, kafka-exporter en P7) | ~3 Go |
+| `gov` | openmetadata-* (P8) | ~4 Go |
+| `tools` | dev (tests et CI locale) | — |
+
+## Restitution (Trino, Superset, Grafana)
+
+- **Application web** : http://localhost:8090 (`webapp/`). Prix en direct, risque de choc, or et bitcoin, clients exposés,
+  et une page « Outils » qui mène à Superset, Grafana, Airflow, MLflow, etc. Elle lit `serving.*` avec un compte en lecture
+  seule et garde sur disque une copie des vues Trino, relue toutes les heures : ses pages n'attendent jamais Trino.
+- `make views` crée les vues Trino de `spark/sql/views/` (à relancer après les avoir modifiées).
+- **Superset** importe ses 4 tableaux de bord à chaque démarrage : Marchés crypto et or, Or numérique ?, Risque clients,
+  Qualité du modèle. Leurs définitions sont dans `scripts/build_superset_dashboards.py` (`make superset-zip`).
+- **Grafana** charge ses sources, 2 tableaux de bord et 7 alertes depuis `grafana/provisioning/`. Les prix viennent de
+  `serving-sink` (Kafka → PostgreSQL, toutes les 5 s, Q-51) ; les prédictions, de `scoring-stream`.
+- **Prometheus** collecte ws-gateway, serving-sink, Kafka Exporter et le Pushgateway (jobs Spark, alertes d'Airflow).
+
+## Orchestration (Airflow)
+
+| DAG | Déclenchement | Rôle |
+|---|---|---|
+| `cryptopulse_end_to_end` | 02:15 UTC chaque jour | sources → Bronze → Silver → Gold réconcilié → cube → ML (le dimanche) → contrôles |
+| `streaming_supervisor` | toutes les 10 min | surveille les jobs streaming et `ws-gateway`, demande une relance si besoin |
+| `backfill_history` | manuel (`months`, `symbols`) | recharge l'historique |
+
+Tester la chaîne complète sur un jour : `make dag-test DAY=2026-12-20`. Les DAG sont en pause à leur création : activez-les
+dans l'interface. Le journal des jobs est dans `ops.pipeline_runs`, le lignage OpenLineage dans `data/airflow/openlineage-*.jsonl`.
+
+## Gouvernance (P8)
+
+- **OpenMetadata** (profil `gov`, ajouté par `make up-all`) : serveur sur `http://localhost:8585`, avec MySQL + OpenSearch en back-end.
+  Les workflows d'ingestion de `governance/openmetadata/ingestion/` cataloguent Kafka, Trino, PostgreSQL, Airflow, MLflow et Superset,
+  et collectent le lignage OpenLineage de `raw.crypto.trades` jusqu'aux dashboards Superset.
+- `make om-ingest` démarre OpenMetadata et lance une ingestion des workflows ; `make gov-status` en donne la santé.
+- **Glossaire et tags** (`governance/openmetadata/glossaire.yml`, `tags.yml`) : `choc de volatilité`, `or numérique`, `client à risque`,
+  `pseudonymisation` ; tags `PII.Sensitive`, `Tier.Gold/Silver/Bronze`, `Domain.Market/Client`, `Confidential`.
+- Règles d'accès Trino (`conf/trino/rules/rules.json`) : `analyst` ne lit que `gold`, refusé sur `silver.clients` et `vault`.
+- **RGPD** (`governance/rgpd/`) : registre des traitements, AIPD, et `erasure.py` (crypto-shredding de la clé client, suppression
+  Silver/Gold, `VACUUM RETAIN 168 HOURS`, audit dans `ops.rgpd_audit`).
+
+## Stack et versions épinglées
+
+Versions vérifiées le 6 décembre 2026 (source unique : [versions.yaml](versions.yaml)). Règle : dernière version
+stable **compatible avec les autres**, pas la plus récente à tout prix.
+
+| Rôle | Outil | Version épinglée | Image / artefact |
+|---|---|---|---|
+| Traitement | Apache Spark | **4.2.1** | `apache/spark:4.2.1-scala2.13-java17-python3-ubuntu` |
+| Lakehouse | Delta Lake | **4.4.1** | `io.delta:delta-spark_4.2_2.13:4.4.1`, `delta-spark==4.4.1` |
+| Connecteur Kafka Spark | spark-sql-kafka | **4.2.1** | `org.apache.spark:spark-sql-kafka-0-10_2.13:4.2.1` |
+| Bus d'événements | Apache Kafka (KRaft) | **4.4.0** | `apache/kafka:4.4.0` |
+| Schémas | Confluent Schema Registry | **8.1.0** | `confluentinc/cp-schema-registry:8.1.0` |
+| CDC | Debezium PostgreSQL | **3.7** | `quay.io/debezium/connect:3.7` |
+| Polling REST | Apache NiFi | **2.13.0** | `apache/nifi:2.13.0` |
+| WebSocket → Kafka | ws-gateway | Python **3.12** | service maison (P1) |
+| Base clients / serving / métastores | PostgreSQL | **17** | `postgres:17` (`wal_level=logical`) |
+| Stockage objet S3 | SeaweedFS | **4.48** | `chrislusf/seaweedfs:4.48` |
+| Catalogue tables | Hive Metastore | **4.2.0** | `apache/hive:standalone-metastore-4.2.0` |
+| SQL de restitution | Trino | **484** | `trinodb/trino:484` |
+| Qualité | Great Expectations | **1.25.0** | `great-expectations==1.25.0` |
+| ML | Spark MLlib + MLflow | **3.18.0** | `mlflow==3.18.0` |
+| Orchestration | Apache Airflow | **3.4.0** | paquet `apache-airflow==3.4.0` dans l'image Spark (Q-45) |
+| BI | Apache Superset | **6.1.0** | `apache/superset:6.1.0` |
+| Monitoring | Grafana / Prometheus | **13.3.2** / **3.15.1** | `grafana/grafana:13.3.2`, `prom/prometheus:v3.15.1` |
+| Catalogue / lignage | OpenMetadata | **2.1.x** | `openmetadata-ingestion==2.1.0.1` |
+| Lignage Spark | OpenLineage | **1.55.0** | `io.openlineage:openlineage-spark_2.13:1.55.0` |
+| Runtimes | Python / Java | **3.12** / **17** | — |
+
+## Arborescence
+
+Voir [CAHIER_DES_CHARGES.md, section 3](CAHIER_DES_CHARGES.md). Les dossiers des phases suivantes existent déjà (vides).
+
+## Avancement
+
+| Phase | Statut |
+|---|---|
+| P0 Socle | en validation |
+| P1 → P9 | à faire |

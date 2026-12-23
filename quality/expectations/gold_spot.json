@@ -1,0 +1,69 @@
+{
+  "table": "gold_spot",
+  "version": "1.0.0",
+  "expectations": [
+    {
+      "rule": "event_id_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "event_id"
+      }
+    },
+    {
+      "rule": "price_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "price"
+      }
+    },
+    {
+      "rule": "event_ts_not_null",
+      "type": "expect_column_values_to_not_be_null",
+      "kwargs": {
+        "column": "event_ts"
+      }
+    },
+    {
+      "rule": "symbol_allowed",
+      "type": "expect_column_values_to_be_in_set",
+      "kwargs": {
+        "column": "symbol",
+        "value_set": [
+          "XAU",
+          "XAG"
+        ]
+      }
+    },
+    {
+      "rule": "xau_price_range",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "price",
+        "min_value": 500,
+        "max_value": 20000,
+        "row_condition": "symbol = \"XAU\"",
+        "condition_parser": "spark"
+      }
+    },
+    {
+      "rule": "xag_price_range",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "price",
+        "min_value": 5,
+        "max_value": 500,
+        "row_condition": "symbol = \"XAG\"",
+        "condition_parser": "spark"
+      }
+    },
+    {
+      "rule": "change_vs_previous_below_5pct",
+      "type": "expect_column_values_to_be_between",
+      "kwargs": {
+        "column": "ret_vs_prev_abs",
+        "min_value": 0,
+        "max_value": 0.05
+      }
+    }
+  ]
+}

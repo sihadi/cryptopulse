@@ -1,0 +1,8 @@
+# Airflow 3.4.0 : installé dans le volume Docker airflow-deps (`make airflow-deps`), sans image dédiée (Q-45).
+# Versions transitives fixées par le fichier de contraintes officiel (constraints-3.4.0/constraints-3.12.txt).
+apache-airflow==3.4.0
+apache-airflow-providers-standard==1.21.0
+apache-airflow-providers-postgres==7.1.1
+apache-airflow-providers-openlineage==2.21.0
+psycopg2-binary==2.9.13
+asyncpg==0.32.0

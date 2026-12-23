@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>CryptoPulse — rapport de projet</title>
+<style>
+/* Mise en page inspirée de la classe LaTeX « report » (polices Latin Modern, GUST Font License). */
+@font-face { font-family: "LM Roman"; src: url("fonts/lmroman10-regular.otf"); font-weight: 400; font-style: normal; }
+@font-face { font-family: "LM Roman"; src: url("fonts/lmroman10-bold.otf"); font-weight: 700; font-style: normal; }
+@font-face { font-family: "LM Roman"; src: url("fonts/lmroman10-italic.otf"); font-weight: 400; font-style: italic; }
+@font-face { font-family: "LM Roman"; src: url("fonts/lmroman10-bolditalic.otf"); font-weight: 700; font-style: italic; }
+@font-face { font-family: "LM Roman 12"; src: url("fonts/lmroman12-regular.otf"); font-weight: 400; }
+@font-face { font-family: "LM Roman 12"; src: url("fonts/lmroman12-bold.otf"); font-weight: 700; }
+@font-face { font-family: "LM Caps"; src: url("fonts/lmromancaps10-regular.otf"); }
+@font-face { font-family: "LM Mono"; src: url("fonts/lmmono10-regular.otf"); }
+
+* { box-sizing: border-box; }
+html { font-family: "LM Roman", "Times New Roman", serif; font-size: 11pt; color: #000; line-height: 1.38; font-kerning: normal; }
+body { margin: 0; }
+p { margin: 0; text-align: justify; hyphens: auto; text-indent: 1.5em; }
+h1 + p, h2 + p, h3 + p, h4 + p, .cap + p, figure + p, table + p, pre + p, ul + p, ol + p, .box + p, .kpis + p, .tech + p, div + p, p.noindent { text-indent: 0; }
+p + ul, p + ol, p + table, p + pre { margin-top: 5pt; }
+ul, ol { margin: 4pt 0 6pt; padding-left: 2.2em; }
+li { margin-bottom: 2pt; text-align: justify; hyphens: auto; }
+ul { list-style: none; } ul > li { position: relative; }
+ul > li::before { content: "•"; position: absolute; left: -1.1em; }
+code { font-family: "LM Mono", Consolas, monospace; font-size: 10pt; background: none; padding: 0; }
+pre { font-family: "LM Mono", Consolas, monospace; font-size: 9pt; background: #f6f6f6; border-top: .6pt solid #000; border-bottom: .6pt solid #000; padding: 6pt 8pt; white-space: pre-wrap; line-height: 1.3; margin: 8pt 0; break-inside: avoid; }
+b, strong { font-weight: 700; }
+a { color: inherit; text-decoration: none; }
+sup { font-size: 70%; line-height: 0; }
+.mk { font-size: 1px; color: #fff; letter-spacing: 0; text-indent: 0; }
+
+/* Titres : style \chapter, \section, \subsection */
+h1, h2, h3, h4 { font-family: "LM Roman 12", "LM Roman", serif; font-weight: 700; break-after: avoid; text-indent: 0; }
+h1 { break-before: page; font-size: 24.9pt; line-height: 1.15; margin: 38pt 0 30pt; }
+h1 .chnum { display: block; font-size: 20.7pt; margin-bottom: 16pt; }
+h2 { font-size: 14.4pt; margin: 18pt 0 8pt; }
+h3 { font-size: 12pt; margin: 13pt 0 6pt; }
+h4 { font-size: 11pt; margin: 9pt 0 3pt; }
+h2 .num, h3 .num { margin-right: .9em; }
+
+/* Page de garde en couleur */
+.gcover { height: 248mm; display: flex; flex-direction: column; position: relative; overflow: hidden; border-radius: 8px; break-after: page;
+  background: linear-gradient(150deg, #14183a 0%, #2a1f6b 55%, #257de0 100%); color: #fff; padding: 16mm 14mm; font-family: "Segoe UI", Arial, sans-serif; }
+.gcover .school { display: flex; align-items: center; gap: 5mm; font-size: 8.5pt; letter-spacing: .05em; text-transform: uppercase; }
+.gcover .school img { width: 38mm; background: #fff; border-radius: 6px; padding: 2mm 3mm; }
+.gcover .school span { opacity: .9; line-height: 1.5; }
+.gcover .kind { margin-top: 30mm; font-size: 10.5pt; letter-spacing: .2em; text-transform: uppercase; color: #c9f24b; font-weight: 700; }
+.gcover .title { font-family: "Segoe UI", Arial, sans-serif; font-size: 44pt; font-weight: 800; line-height: 1; margin: 5mm 0 4mm; }
+.gcover .subtitle { font-size: 14pt; font-weight: 300; max-width: 135mm; line-height: 1.35; }
+.gcover .q { margin-top: 10mm; border-left: 3px solid #c9f24b; padding: 2mm 0 2mm 5mm; font-style: italic; max-width: 135mm; font-size: 10.5pt; }
+.gcover .meta { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; font-size: 10pt; }
+.gcover .meta b { display: block; font-size: 8pt; letter-spacing: .12em; text-transform: uppercase; color: #c9f24b; margin-bottom: 1.5mm; }
+.gcover .glogo { position: absolute; right: 14mm; top: 50mm; width: 28mm; }
+.gcover .rings { position: absolute; right: -40mm; top: 70mm; width: 150mm; opacity: .16; }
+
+/* Page de titre */
+.cover { height: 248mm; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 4mm 6mm 22mm; }
+.cover .school img { height: 30mm; }
+.cover .inst { font-family: "LM Caps", serif; font-size: 13pt; margin-top: 4mm; letter-spacing: .02em; }
+.cover .dept { font-size: 11pt; margin-top: 1.5mm; }
+.cover .kind { font-family: "LM Caps", serif; font-size: 14pt; margin-top: 16mm; letter-spacing: .04em; }
+.cover .rule { width: 100%; border-top: 1.6pt solid #000; margin: 6mm 0 0; }
+.cover .rule.thin { border-top-width: .5pt; margin: 1.2mm 0 0; }
+.cover .title { font-family: "LM Roman 12", serif; font-weight: 700; font-size: 34pt; margin: 7mm 0 3mm; line-height: 1.05; }
+.cover .subtitle { font-size: 14pt; line-height: 1.35; max-width: 150mm; margin-bottom: 6mm; }
+.cover .q { font-style: italic; font-size: 11.5pt; max-width: 140mm; margin-top: 10mm; }
+.cover .meta { margin-top: auto; width: 100%; display: flex; justify-content: space-between; text-align: left; font-size: 12pt; }
+.cover .meta .r { text-align: right; }
+.cover .meta b { display: block; font-style: italic; font-weight: 400; margin-bottom: 2mm; }
+.cover .year { margin: 10mm 0 0; font-size: 12pt; }
+.cover .logo { height: 13mm; margin-top: 9mm; }
+
+/* Table des matières (style LaTeX) */
+.toc a { display: flex; align-items: baseline; gap: 4pt; padding: 1.4pt 0; }
+.toc .t1 { font-weight: 700; margin-top: 9pt; }
+.toc .t1 .dots { background: none; }
+.toc .t2 { padding-left: 1.5em; }
+.toc .t3 { padding-left: 3.8em; }
+.toc .tn { min-width: 1.5em; }
+.toc .t2 .tn { min-width: 2.3em; }
+.toc .t3 .tn { min-width: 3.2em; }
+.toc.lof .tn { min-width: 5.2em; }
+.toc .tt { flex: 0 1 auto; }
+.toc .dots { flex: 1; min-width: 10pt; height: 1em; background-image: radial-gradient(circle, #000 .55pt, transparent .7pt); background-size: 7pt 3pt; background-repeat: repeat-x; background-position: right bottom 2.5pt; }
+.toc .tp { min-width: 16pt; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Tableaux : style booktabs */
+table { width: 100%; border-collapse: collapse; margin: 6pt 0 4pt; font-size: 9.6pt; line-height: 1.3; border-top: 1.1pt solid #000; border-bottom: 1.1pt solid #000; }
+thead { display: table-header-group; }
+tr { break-inside: avoid; }
+th { text-align: left; font-weight: 700; padding: 4pt 5pt; border-bottom: .6pt solid #000; }
+td { padding: 2.6pt 5pt; vertical-align: top; text-align: left; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cap { font-size: 10pt; margin: 5pt auto 12pt; text-align: center; max-width: 92%; text-indent: 0; }
+.cap.above { margin: 12pt auto 4pt; }
+
+/* Figure pleine page tournée (équivalent de sidewaysfigure) */
+.sideways { break-before: page; break-after: page; height: 248mm; position: relative; overflow: hidden; }
+.sideways .rot { position: absolute; width: 212mm; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-90deg); }
+.sideways figure { margin: 0; }
+
+/* Figures */
+figure { margin: 10pt 0 2pt; break-inside: avoid; text-align: center; }
+figure img { max-width: 100%; }
+figure.wide { margin-left: 0; margin-right: 0; }
+figure.wide img { max-width: none; width: 100%; }
+figure img.shot { border: .5pt solid #888; }
+figure img.h80 { max-height: 80mm; } figure img.h95 { max-height: 95mm; } figure img.h110 { max-height: 110mm; } figure img.h140 { max-height: 140mm; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8pt; align-items: start; }
+.ph { border: .8pt dashed #666; display: block; font-size: 10pt; padding: 18mm 12mm 0; text-align: center; }
+.ph b { display: block; } .ph small { display: block; margin-top: 4pt; }
+
+/* Encadrés, cartes et indicateurs : rendus sobres, façon environnements LaTeX */
+.box { border: .6pt solid #000; padding: 6pt 9pt; margin: 9pt 0 10pt; break-inside: avoid; }
+.box > b:first-child { display: block; margin-bottom: 2pt; }
+.box p { text-indent: 0; }
+.box ul { margin-bottom: 0; }
+.tech { margin: 9pt 0 10pt; break-inside: avoid; }
+.tech .hd { display: flex; align-items: baseline; gap: 6pt; border-bottom: .5pt solid #000; padding-bottom: 2pt; margin-bottom: 4pt; }
+.tech .nm { font-weight: 700; font-size: 12pt; }
+.tech .ver { font-size: 10pt; }
+.tech .ver::before { content: "("; } .tech .ver::after { content: ")"; }
+.tech .role { font-style: italic; font-size: 10pt; margin-left: auto; }
+.tech dl { display: grid; grid-template-columns: 25mm 1fr; gap: 2.5pt 8pt; margin: 0; }
+.tech dt { font-style: italic; }
+.tech dd { margin: 0; text-align: justify; hyphens: auto; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); margin: 9pt 0 10pt; break-inside: avoid; border-top: 1.1pt solid #000; border-bottom: 1.1pt solid #000; }
+.kpi { padding: 6pt 7pt; text-align: center; }
+.kpi + .kpi { border-left: .5pt solid #000; }
+.kpi .v { font-size: 17pt; font-weight: 700; line-height: 1.15; }
+.kpi .l { font-size: 9pt; }
+.tag { font-family: "LM Caps", serif; font-size: 9.5pt; white-space: nowrap; }
+.front p { text-indent: 1.5em; }
+.kw { text-indent: 0 !important; margin-top: 8pt; }
+.sign { text-align: right; margin-top: 14pt; font-style: italic; }
+.small { font-size: 9.6pt; }
+ol.small li { margin-bottom: 4pt; }
+</style>
+</head>
+<body>
+<!--BODY-->
+</body>
+</html>

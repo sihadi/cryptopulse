@@ -1,0 +1,166 @@
+# CryptoPulse — commandes du projet (à lancer depuis WSL2 / Linux / macOS).
+#   make up | up-all | stop | start | down | status | versions | test | itest | backfill | demo | clean
+# Filtre des tests d'intégration : `make itest -k smoke` (forme du brief) ou `make itest K=smoke`.
+
+SHELL := /bin/bash
+DC := docker compose --env-file .env
+# Conteneur dev avec les paquets du volume job-deps (Great Expectations, MLflow : `make job-deps`, Q-49)
+DEV_PYTHONPATH := /opt/spark/python:/opt/cryptopulse:/opt/jobdeps
+CORE_PROFILES := --profile core --profile ml --profile orchestration --profile bi
+ALL_PROFILES := $(CORE_PROFILES) --profile gov
+PY := python3
+
+# `make itest -k smoke` : make avale `-k` (keep-going) et voit `smoke` comme une cible ;
+# on récupère donc les mots qui suivent `itest` comme filtre pytest.
+ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
+K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
+
+.PHONY: views superset-zip test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+
+help:
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+
+env: ## Crée .env depuis .env.example (à compléter ensuite)
+	@test -f .env && echo ".env existe déjà" || (cp .env.example .env && echo ".env créé : remplacez les valeurs change-me")
+
+.env:
+	@echo "ERREUR : .env absent. Lancez 'make env' puis renseignez les secrets." >&2; exit 1
+
+build: .env ## Construit les images locales (Spark, Hive Metastore)
+	$(DC) --profile core --profile bi build
+
+# Démarrage échelonné (disque Docker lent, cf. OPEN_QUESTIONS Q-12, Q-36) : seule la chaîne
+# critique (stockage -> Kafka -> Spark -> métastore) est attendue vague par vague ; Schema Registry,
+# Connect, NiFi, Trino et le reste démarrent ensuite en arrière-plan, sans bloquer la commande.
+WAVE_TIMEOUT ?= 900
+WAVE_1 := postgres seaweedfs
+WAVE_2 := kafka
+WAVE_3 := spark-master spark-worker
+WAVE_4 := hive-metastore
+
+LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0 cryptopulse/ws-gateway:0.1.0 cryptopulse/order-simulator:0.1.0 cryptopulse/serving-sink:0.1.0 cryptopulse/superset:6.1.0
+
+up: .env ## Démarre core + ml + orchestration + bi : attend la chaîne critique, lance le reste en fond
+	@docker image inspect $(LOCAL_IMAGES) >/dev/null 2>&1 || $(MAKE) build
+	@for wave in "$(WAVE_1)" "$(WAVE_2)" "$(WAVE_3)" "$(WAVE_4)"; do \
+	  echo ">>> vague : $$wave"; \
+	  $(DC) $(CORE_PROFILES) up -d --no-build --wait --wait-timeout $(WAVE_TIMEOUT) $$wave || exit 1; \
+	done
+	$(DC) $(CORE_PROFILES) up -d --no-build
+	@echo ">>> chaîne critique prête ; NiFi, Connect et Trino finissent de démarrer en fond (make status)"
+
+stop: .env ## Arrêt propre en gardant les conteneurs : à lancer avant d'éteindre le PC (Q-36)
+	$(DC) $(ALL_PROFILES) --profile streaming stop
+
+start: .env ## Redémarre après un make stop (mêmes vagues que up)
+	@$(MAKE) --no-print-directory up
+
+up-all: up ## Comme up, plus le profil gov (OpenMetadata)
+	$(DC) $(ALL_PROFILES) up -d --no-build
+	$(PY) scripts/status.py --wait 900 $(ALL_PROFILES)
+
+down: .env ## Arrête tout (les volumes sont conservés)
+	$(DC) $(ALL_PROFILES) --profile streaming --profile tools down
+
+status: .env ## État de santé de chaque service (code retour 1 si un service n'est pas sain)
+	$(PY) scripts/status.py $(ALL_PROFILES)
+
+gov-status: .env ## État de santé des services de gouvernance (profil gov)
+	$(PY) scripts/status.py --profile gov
+
+om-ingest: .env ## P8 : demarre OpenMetadata et lance les workflows d'ingestion de gouvernance (un coup)
+	$(DC) --profile gov up -d --no-build --wait openmetadata-db openmetadata-opensearch openmetadata-server
+	$(DC) --profile gov run --rm --no-deps openmetadata-ingestion
+	@echo ">>> ingestion OpenMetadata terminee ; consulter http://localhost:8585"
+
+versions: .env ## Versions réellement exécutées vs versions épinglées (versions.yaml)
+	$(PY) scripts/versions.py
+
+test: .env ## ruff + tests unitaires (Spark local) dans le conteneur dev
+	$(DC) --profile tools run --rm --no-deps -e PYTHONPATH=$(DEV_PYTHONPATH) dev bash -c "ruff check --no-cache . && pytest tests/unit"
+	@$(MAKE) --no-print-directory test-dags
+
+test-dags: .env ## P6 : intégrité des DAG avec les paquets d'Airflow (volume airflow-deps)
+	$(DC) --profile core --profile orchestration run --rm --no-deps -e AIRFLOW_HOME=/tmp/airflow airflow-init \
+		python -m pytest tests/unit/test_dag_integrity.py -v
+
+itest: .env ## Tests d'intégration contre le compose démarré (filtre : -k smoke ou K=smoke)
+	$(DC) --profile tools run --rm -e PYTHONPATH=$(DEV_PYTHONPATH) dev pytest tests/integration $(if $(K),-k "$(K)") -v
+
+ci: test ## CI locale : validation du compose + ruff + tests unitaires
+	$(DC) $(ALL_PROFILES) --profile tools config --quiet && echo "docker-compose.yml valide"
+
+nifi-flows: .env ## Déploie les flux NiFi de polling REST (nifi/flows/rest_polling.json) ; NiFi doit être sain
+	$(PY) scripts/nifi_flows.py deploy
+
+stream: .env ## Démarre les requêtes Structured Streaming (bronze-stream) sur le socle démarré
+	$(DC) $(CORE_PROFILES) --profile streaming up -d --no-build bronze-stream silver-stream scoring-stream
+
+stream-stop: .env ## Arrête les requêtes streaming (le checkpoint permet de reprendre sans perte)
+	$(DC) --profile streaming stop scoring-stream silver-stream bronze-stream
+
+inject-bad-event: .env ## P3 : trade invalide -> silver.quarantine en moins de 30 s (streams démarrés)
+	$(DC) --profile tools run --rm --no-deps dev python scripts/inject_bad_event.py
+
+MONTHS ?= 1
+backfill: .env ## Télécharge les MONTHS derniers mois complets d'archives (make backfill MONTHS=12)
+	$(PY) scripts/download_history.py --months $(MONTHS)
+
+bronze-batch: .env ## Charge les archives téléchargées dans bronze.batch_* + ops.batch_manifest (socle démarré)
+	$(DC) $(CORE_PROFILES) --profile batch run --rm --no-deps bronze-batch
+
+# Jobs Spark ponctuels dans le conteneur dev, en Spark local (n'occupent pas les cœurs du worker).
+DEV_JOB := $(DC) --profile tools run --rm --no-deps -e SPARK_MASTER_URL=local[2] -e PYTHONPATH=$(DEV_PYTHONPATH) dev
+DAY ?= $(shell date -u -d yesterday +%F)
+
+batch-day: .env ## P4 : chaîne batch du jour DAY (archive → Silver → réconciliation → Gold → cube), DAY=AAAA-MM-JJ
+	$(PY) scripts/download_history.py --day $(DAY)
+	$(DEV_JOB) python spark/jobs/batch_day.py --day $(DAY)
+
+mlflow-deps: ## P5 : paquets du serveur MLflow pour Linux dans .mlflowdeps/ (sans construire d'image, Q-39)
+	docker run --rm -v "$(CURDIR)/docker/mlflow:/req:ro" -v "$(CURDIR):/work" python:3.11-slim-bookworm sh -c \
+		"pip install -q --target /tmp/deps --python-version 3.12 --implementation cp \
+		--platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
+		--only-binary=:all: -r /req/requirements.txt && rm -rf /work/.mlflowdeps && cp -r /tmp/deps /work/.mlflowdeps"
+
+job-deps: .env ## Installe les paquets Python des jobs Spark dans le volume Docker job-deps (Q-49)
+	$(DC) --profile tools run --rm --no-deps --user 0 -v cryptopulse_job-deps:/deps -e PYTHONPATH= \
+		-e UV_CACHE_DIR=/tmp/uv dev uv pip install --target /deps --python /opt/venv/bin/python --no-deps \
+		--only-binary :all: --link-mode copy --compile-bytecode -r /opt/cryptopulse/docker/jobs/requirements.txt
+
+airflow-deps: ## P6 : installe Airflow 3.4.0 dans le volume Docker airflow-deps (sans construire d'image, Q-45)
+	$(DC) --profile core --profile orchestration run --rm --no-deps --user 0 -v cryptopulse_airflow-deps:/deps -e PYTHONPATH= \
+		-e UV_CACHE_DIR=/tmp/uv airflow-init uv pip install --target /deps --python /opt/venv/bin/python \
+		--only-binary :all: --link-mode copy --compile-bytecode \
+		-c https://raw.githubusercontent.com/apache/airflow/constraints-3.4.0/constraints-3.12.txt \
+		-r /opt/cryptopulse/docker/airflow/requirements.txt
+
+dag-test: .env ## P6 : exécute cryptopulse_end_to_end pour le jour DAY (AAAA-MM-JJ, hier par défaut)
+	$(DC) --profile core --profile orchestration run --rm --no-deps airflow-scheduler python -m airflow dags test cryptopulse_end_to_end $(DAY)
+
+views: .env ## P7 : crée les vues Trino de spark/sql/views
+	$(DC) --profile tools run --rm --no-deps dev python scripts/create_views.py
+
+superset-zip: ## P7 : régénère superset/dashboards/*.zip depuis leurs définitions
+	$(PY) scripts/build_superset_dashboards.py
+
+features: .env ## P5 : construit gold.features_vol_shock depuis l'historique
+	$(DEV_JOB) python ml/features.py
+
+train: .env ## P5 : entraîne baseline, LR, RF, GBT (grille) + ablation or, MLflow, promotion champion
+	$(DEV_JOB) python ml/train.py
+
+anomalies: .env ## P5 : KMeans (k par silhouette) -> gold.anomalies
+	$(DEV_JOB) python ml/anomalies.py
+
+demo: .env ## Scénario de soutenance (disponible en P9)
+	@echo "demo : implémenté en phase P9" >&2; exit 1
+
+logs: .env ## Journaux d'un service : make logs S=kafka
+	$(DC) $(ALL_PROFILES) logs -f --tail=200 $(S)
+
+clean: .env ## Arrête tout ET supprime les volumes (données perdues)
+	$(DC) $(ALL_PROFILES) --profile tools down -v --remove-orphans
+
+$(ITEST_WORDS):
+	@:

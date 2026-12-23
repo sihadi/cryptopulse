@@ -1,0 +1,23 @@
+# Workflow d'ingestion OpenMetadata — MLflow (P8, EX-15).
+# Registre des modèles Spark MLlib (vol_shock_classifier, alias champion) et lien avec les runs d'entraînement.
+# La connexion à MLflow est résolue par le runner scripts/om_ingest.py depuis MLFLOW_HOST_PORT / variables d'env.
+source:
+  type: mlflow
+  serviceName: cryptopulse-mlflow
+  serviceConnection:
+    config:
+      type: Mlflow
+      trackingUri: http://mlflow:5000
+      registryUri: http://mlflow:5000
+  sourceConfig:
+    config:
+      type: MlModelMetadata
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OPENMETADATA_JWT_TOKEN}

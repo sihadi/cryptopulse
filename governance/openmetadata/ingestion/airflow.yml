@@ -1,0 +1,31 @@
+# Workflow d'ingestion OpenMetadata — Airflow (P8, EX-15).
+# DAGs cryptopulse_end_to_end, streaming_supervisor, backfill_history + lignage OpenLineage.
+# Identifiants du gestionnaire d'authentification simple Airflow (défaut du docker-compose : admin/admin).
+source:
+  type: airflow
+  serviceName: cryptopulse-airflow
+  serviceConnection:
+    config:
+      type: Airflow
+      hostPort: http://airflow-apiserver:8080
+      numberOfStatus: 10
+      connection:
+        type: Postgres
+        username: ${POSTGRES_USER}
+        authType:
+          password: ${POSTGRES_PASSWORD}
+        database: airflow
+        hostPort: postgres:5432
+  sourceConfig:
+    config:
+      type: PipelineMetadata
+      includeUnDeployedPipelines: true
+sink:
+  type: metadata-rest
+  config: {}
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      jwtToken: ${OPENMETADATA_JWT_TOKEN}

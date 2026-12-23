@@ -1,0 +1,61 @@
+<h1>Réalisation par phases</h1>
+<p>Ce chapitre retrace les dix phases. Pour chacune : son contenu, ses critères d'acceptation, ce qui a été réalisé, les résultats mesurés et les limites. Toutes les preuves citées figurent dans <code>VALIDATIONS.md</code> et l'historique Git.</p>
+
+<h2>P0 — Socle technique</h2>
+<p><b>Contenu.</b> Arborescence du dépôt, <code>Makefile</code>, <code>docker-compose.yml</code> du profil <code>core</code> aux versions épinglées, <code>.env.example</code>, <code>pyproject.toml</code>, réglages Spark 4 (ANSI, Scala 2.13, S3A, métastore).</p>
+<p><b>Critères.</b> <code>make up</code> démarre <code>core</code> ; <code>make status</code> : tous les services sains ; <code>make test</code> vert ; <code>make itest -k smoke</code> : Spark 4.2.1 écrit une table Delta 4.4.1 sur SeaweedFS et Trino 484 la relit ; <code>make versions</code> conforme.</p>
+<div class="box ok"><b>Résultats (validée)</b><ul><li>14/14 services sains, 15/15 versions conformes au cahier des charges ;</li><li>ruff propre, 18 tests unitaires réussis ;</li><li>test de fumée 3/3 : table Delta écrite par Spark, relue par Trino via le métastore partagé.</li></ul></div>
+<p><b>Difficultés.</b> Le client Hive intégré à Spark 4.2 ne parle pas au métastore 4.2 (Q-05) ; le broker Kafka était régulièrement exclu par son contrôleur KRaft sur le disque lent (Q-14) ; NiFi s'arrêtait au démarrage (Q-20) ; les horodatages étaient décalés d'une heure à cause de l'horloge Windows (Q-19). Le socle mettait près d'une heure à devenir sain sur le disque USB (Q-12, Q-36).</p>
+
+<h2>P1 — Sources</h2>
+<p><b>Contenu.</b> <code>scripts/test_sources.py</code>, ws-gateway, repli REST, flux NiFi, Debezium et simulateur d'ordres.</p>
+<p><b>Critères.</b> Au moins 80 % des sources OK ; chaque topic <code>raw.*</code> et <code>cdc.*</code> reçoit au moins un message en 60 s.</p>
+<div class="box ok"><b>Résultats (validée)</b><ul><li><code>test_sources.py</code> : 32/32 points d'accès OK (100 %) ;</li><li>13/13 topics alimentés en moins de 60 s ; test CDC 2/2 (insertion PostgreSQL visible dans <code>cdc.public.orders</code>, instantané des clients) ;</li><li>17/17 services sains ; 50 000 clients et environ 19 ordres par seconde au prix réel de Binance.</li></ul></div>
+<figure><div class="ph" style="height:62mm"><b>Emplacement de capture : Apache NiFi</b>Canevas du flux <code>rest_polling</code> (InvokeHTTP → JoltTransformJSON → PublishKafka), https://localhost:8443/nifi<small>À insérer : images/nifi_flux.png</small></div></figure>
+<div class="cap fig">Flux NiFi d'interrogation des API REST</div>
+
+<h2>P2 — Bronze</h2>
+<p><b>Contenu.</b> <code>bronze_stream.py</code>, <code>bronze_batch.py</code>, <code>download_history.py</code>, décodeur <code>.bi5</code>, chiffrement des données personnelles avant Bronze.</p>
+<p><b>Critères.</b> Nombre de lignes Bronze = offsets consommés ; un mois d'archives chargé ; sommes de contrôle vérifiées ; écart Dukascopy / gold-api inférieur à 1 %.</p>
+<div class="box ok"><b>Résultats (validée)</b><ul><li>test « sans perte » 5/5 : 9,2 M lignes dans <code>bronze.market_events</code> et 742 571 dans <code>bronze.cdc_events</code>, égales aux offsets Kafka ; aucune donnée personnelle en clair, déchiffrement possible avec la clé du coffre ;</li><li>novembre 2026 chargé : 97 fichiers Binance + Fear &amp; Greed, 2 057 870 lignes, égal au comptage direct des archives ; 97/97 sommes de contrôle vérifiées ; second chargement : 0 ligne (idempotent) ;</li><li>écart Dukascopy / gold-api : 0,0026 % ; ruff propre, 58 tests réussis.</li></ul></div>
+
+<h2>P3 — Silver et qualité</h2>
+<p><b>Contenu.</b> Transformations Silver, 11 suites Great Expectations, quarantaine, <code>ops.dq_results</code>.</p>
+<p><b>Critères.</b> <code>scripts/inject_bad_event.py</code> : la ligne invalide arrive dans <code>silver.quarantine</code> en moins de 30 s ; aucune PII dans <code>silver.clients</code>.</p>
+<div class="box ok"><b>Résultats (validée)</b><ul><li>tests de qualité 5/5 : une transaction au prix −1 et un prix non numérique partent en quarantaine avec leurs règles en échec, sur les moteurs GX pandas et Spark ; une colonne PII envoie tout le lot <code>clients</code> en quarantaine ;</li><li>transformations Silver 6/6 ; <code>silver-stream</code> écrit les lots CDC et marché sur le socle.</li></ul><p>La valideuse a accepté la phase sans attendre la mesure des 30 s de bout en bout : chaque redémarrage de <code>silver-stream</code> coûtait environ 25 minutes sur le disque USB (Q-37). L'absence de PII est couverte par les tests unitaires et la règle <code>no_pii_columns</code>.</p></div>
+
+<h2>P4 — Gold et architecture Lambda</h2>
+<p><b>Contenu.</b> Bougies OHLCV d'une minute, indicateurs techniques (RSI 14, MACD, bandes de Bollinger, ATR 14, volatilités réalisées 5, 15 et 60 min), indicateurs croisés crypto × or (ratio et corrélation BTC/or sur 24 h, primes du PAXG et du XAUUSDT sur l'or spot, primes du bitcoin entre plateformes, fermeture du marché de l'or), liquidations par minute (z-score, détection de cascade), VaR clients, réconciliation, cube.</p>
+<p><b>Critères.</b> <code>test_speed_batch_same_logic.py</code> vert ; <code>gold.reconciliation_report</code> rempli pour J-1 ; cube avec <code>GROUPING_ID</code>.</p>
+<div class="box ok"><b>Résultats (validée)</b><ul><li>même logique speed et batch, même <code>event_id</code> : test vert ;</li><li>journée du 18/12 rejouée par le chemin batch : 6 935 503 transactions d'archive en Silver, 0 en quarantaine ;</li><li>réconciliation du 18/12 : 393 / 393 / 339 minutes comparées pour BTCUSDT, ETHUSDT et PAXGUSDT, erreur moyenne du prix de clôture de 0,81 / 0,031 / 0,011 USD ;</li><li>cube : les 16 valeurs de <code>GROUPING_ID</code> (0 à 15) présentes.</li></ul></div>
+<p>La réconciliation est riche d'enseignements : sur les minutes communes, la couche speed reproduit le prix de clôture à moins d'un dollar près pour le bitcoin, mais elle n'avait capté qu'environ 390 des 1 440 minutes de la journée, la plateforme ayant été arrêtée une grande partie du temps pendant le développement. C'est exactement le cas que l'architecture Lambda doit traiter : le batch comble les trous.</p>
+
+<h2>P5 — Apprentissage automatique</h2>
+<p><b>Contenu.</b> Features, label, quatre modèles, KMeans, suivi MLflow, promotion, scoring en flux (chapitre 7).</p>
+<p><b>Critères.</b> <code>test_no_label_leakage.py</code> vert ; run MLflow complet ; AUC-PR du GBT supérieure à la référence ; <code>gold.predictions_vol_shock</code> alimentée chaque minute.</p>
+<div class="box ok"><b>Résultats (validée)</b><ul><li>absence de fuite du label : test vert ; 91 tests unitaires réussis ;</li><li>run MLflow complet, modèle v2 promu <code>champion</code> ; AUC-PR test 0,1928 contre 0,1893 pour la référence ;</li><li>prédictions écrites en continu mais avec 12 à 21 minutes de retard (médiane 16) : le critère « chaque minute » n'est pas tenu au sens strict sur cette machine (Q-43, Q-44). Chaque minute présente dans Gold a exactement une prédiction, reliée à son modèle et à son run.</li></ul></div>
+<figure><div class="ph" style="height:62mm"><b>Emplacement de capture : MLflow</b>Expérience <code>vol_shock</code> : comparaison des runs (AUC-PR), et registre <code>vol_shock_classifier</code> avec l'alias <code>champion</code><small>À insérer : images/mlflow_runs.png</small></div></figure>
+<div class="cap fig">Suivi des expériences et registre de modèles dans MLflow</div>
+
+<h2>P6 — Orchestration</h2>
+<figure><img src="schemas/airflow.svg" alt="DAG Airflow"></figure>
+<div class="cap fig">Les trois DAG Airflow et les groupes de tâches de la chaîne quotidienne</div>
+<p><b>Critères.</b> <code>test_dag_integrity.py</code> vert ; <code>airflow dags test cryptopulse_end_to_end &lt;J-1&gt;</code> réussi.</p>
+<div class="box ok"><b>Résultats (validée)</b><ul><li>intégrité des DAG 6/6 ; 3 DAG chargés sans erreur d'import ;</li><li><code>airflow dags test cryptopulse_end_to_end 2026-12-20</code> : succès en 1 h 55 — 3 993 bougies batch, 4 217 lignes d'indicateurs, cube de 390 lignes, 5 jobs <code>success</code> dans <code>ops.pipeline_runs</code> ;</li><li>événements OpenLineage d'Airflow et de Spark produits ; 104 tests unitaires réussis.</li></ul><p>Non exercés pendant la validation : l'entraînement depuis Airflow (branche <code>skip_training</code> prise, prévu le dimanche), l'alerte de délai (retirée sous <code>dags test</code>, Q-48) et la relance réelle d'un flux par <code>streaming_supervisor</code>.</p></div>
+<figure><div class="ph" style="height:62mm"><b>Emplacement de capture : Airflow</b>Vue « Grid » du DAG <code>cryptopulse_end_to_end</code> après une exécution réussie, http://localhost:8086<small>À insérer : images/airflow_grid.png</small></div></figure>
+<div class="cap fig">Exécution du DAG quotidien dans Airflow</div>
+
+<h2>P7 — Restitution</h2>
+<p><b>Contenu.</b> Vues Trino, quatre tableaux de bord Superset, Grafana provisionné avec alertes, Prometheus, service <code>serving-sink</code> et application web (chapitre 8).</p>
+<p><b>Critères.</b> Les 4 tableaux de bord s'importent ; Grafana affiche les données live sans action manuelle.</p>
+<div class="box ok"><b>Résultats (validée)</b><ul><li>Superset : 4/4 tableaux de bord importés automatiquement au démarrage, et chacun de leurs graphiques renvoie des données (test d'intégration 4/4) ;</li><li>Grafana : 5/5 tests d'intégration après deux redémarrages brutaux du PC, sans aucune action manuelle ;</li><li>application web : 6 tests unitaires, 11 marchés affichés en direct ;</li><li>suite unitaire complète : 119 tests réussis, 4 sautés.</li></ul></div>
+<p>Cette phase a aussi permis de corriger deux erreurs détectées en regardant les tableaux de bord : les liquidations des contrats réglés en crypto étaient comptées en pièces au lieu de dollars (un contrat <code>BTCUSD_PERP</code> vaut 100 USD), et la comparaison bitcoin / or en base 100 ne partait pas de la même heure pour les deux actifs.</p>
+
+<h2>P8 — Gouvernance (à faire)</h2>
+<p><b>Critères.</b> Lignage visible de <code>raw.crypto.trades</code> à un tableau de bord ; <code>test_right_to_erasure.py</code> et <code>test_analyst_cannot_read_pii.py</code> verts. Cette phase, confiée à Jihane Tahrane, déploie OpenMetadata, branche le lignage OpenLineage, met en œuvre l'effacement RGPD et vérifie les règles d'accès (chapitre 9). Les fondations sont déjà en place : chiffrement par client depuis P2, pseudonymisation depuis P3, événements de lignage depuis P6.</p>
+<p>Le lignage existe déjà : depuis la phase 6, l'écouteur OpenLineage de Spark enregistre, pour chaque job, les tables lues et écrites. La figure suivante est construite directement à partir de ces événements, relevés lors de l'exécution du DAG quotidien du 20/12/2026 ; la phase 8 les enverra dans OpenMetadata, qui en fera un graphe navigable jusqu'aux tableaux de bord.</p>
+<figure><img src="schemas/lignage.svg" alt="Lignage OpenLineage"></figure>
+<div class="cap fig">Lignage relevé par OpenLineage, des archives Binance jusqu'aux tableaux de bord Superset</div>
+
+<h2>P9 — Livrables (à faire)</h2>
+<p>README (démarrage en trois commandes, ports, comptes de démonstration), <code>docs/architecture.md</code>, <code>docs/pipeline.md</code>, le présent rapport, 10 à 15 diapositives de soutenance et <code>make demo</code>, un scénario de 10 minutes de bout en bout : injection d'un événement invalide, mise en quarantaine, choc de marché visible dans Grafana, prédiction, client exposé, demande d'effacement.</p>

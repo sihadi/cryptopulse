@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.zip binary
+*.bi5 binary
+*.png binary
+*.jpg binary
+*.docx binary
+*.pdf binary
+scripts/stop.cmd text eol=crlf

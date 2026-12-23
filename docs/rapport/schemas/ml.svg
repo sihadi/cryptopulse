@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 300" font-family="Segoe UI, Arial, sans-serif" font-size="11">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4b5570"/></marker>
+    <style>.t{fill:#1b1f2a}.b{font-weight:700}.s{font-size:9.5px;fill:#5b6475}.w{fill:#fff;font-weight:700}.ln{stroke:#4b5570;stroke-width:1.6;fill:none;marker-end:url(#a)}</style>
+  </defs>
+  <rect width="1000" height="300" fill="#fff"/>
+  <g fill="#fff6d6" stroke="#d4a017" stroke-width="1.4"><rect x="10" y="40" width="130" height="80" rx="8"/></g>
+  <text x="75" y="64" text-anchor="middle" class="b t">gold.*_1m</text><text x="75" y="80" text-anchor="middle" class="s">OHLCV, indicateurs</text><text x="75" y="94" text-anchor="middle" class="s">cross-asset or</text><text x="75" y="108" text-anchor="middle" class="s">liquidations</text>
+  <g fill="#e2f6fa" stroke="#0aa5c9" stroke-width="1.4"><rect x="165" y="40" width="150" height="80" rx="8"/></g>
+  <text x="240" y="62" text-anchor="middle" class="b t">ml/features.py</text><text x="240" y="78" text-anchor="middle" class="s">fenêtres passées seulement</text><text x="240" y="92" text-anchor="middle" class="s">label : vol ]t, t+15] &gt; p95</text><text x="240" y="106" text-anchor="middle" class="s">sur [t−7 j, t] par symbole</text>
+  <path class="ln" d="M140,80 H163"/>
+  <!-- pipeline -->
+  <rect x="340" y="20" width="420" height="120" rx="12" fill="#f3f0fd" stroke="#6a4ce2" stroke-dasharray="4 3"/>
+  <text x="550" y="38" text-anchor="middle" class="b" fill="#6a4ce2">Pipeline Spark ML</text>
+  <g fill="#6a4ce2"><rect x="352" y="52" width="72" height="44" rx="6"/><rect x="432" y="52" width="80" height="44" rx="6"/><rect x="520" y="52" width="80" height="44" rx="6"/><rect x="608" y="52" width="66" height="44" rx="6"/><rect x="682" y="52" width="68" height="44" rx="6"/></g>
+  <g text-anchor="middle" class="w" font-size="10"><text x="388" y="78">Imputer</text><text x="472" y="72">String</text><text x="472" y="85">Indexer</text><text x="560" y="72">Vector</text><text x="560" y="85">Assembler</text><text x="641" y="72">Standard</text><text x="641" y="85">Scaler</text><text x="716" y="72">Modèle</text><text x="716" y="85">(GBT…)</text></g>
+  <text x="550" y="118" text-anchor="middle" class="s">split chronologique 70 / 15 / 15 avec trou de 15 min · weightCol (classes déséquilibrées)</text>
+  <text x="550" y="132" text-anchor="middle" class="s">baseline règle · LogisticRegression · RandomForest · GBT (TrainValidationSplit, 8 combinaisons)</text>
+  <path class="ln" d="M315,80 H338"/>
+  <g fill="#e2f7ef" stroke="#00b894" stroke-width="1.4"><rect x="785" y="40" width="205" height="80" rx="8"/></g>
+  <text x="887" y="62" text-anchor="middle" class="b t">MLflow 3.18</text><text x="887" y="78" text-anchor="middle" class="s">params, métriques, courbes PR/ROC</text><text x="887" y="92" text-anchor="middle" class="s">delta_version, git_commit</text><text x="887" y="106" text-anchor="middle" class="s">alias champion si &gt; baseline</text>
+  <path class="ln" d="M760,80 H783"/>
+  <!-- scoring -->
+  <g fill="#fff" stroke="#4b5570" stroke-width="1.3"><rect x="340" y="190" width="200" height="70" rx="8"/><rect x="580" y="190" width="200" height="70" rx="8"/><rect x="815" y="190" width="175" height="70" rx="8"/><rect x="100" y="190" width="200" height="70" rx="8"/></g>
+  <text x="200" y="214" text-anchor="middle" class="b t">ml/anomalies.py</text><text x="200" y="230" text-anchor="middle" class="s">KMeans k ∈ [4,10] (silhouette)</text><text x="200" y="244" text-anchor="middle" class="s">anomalie si distance &gt; p99</text>
+  <text x="440" y="214" text-anchor="middle" class="b t">scoring_stream</text><text x="440" y="230" text-anchor="middle" class="s">charge models:/…@champion</text><text x="440" y="244" text-anchor="middle" class="s">chaque minute close</text>
+  <text x="680" y="214" text-anchor="middle" class="b t">gold.predictions_vol_shock</text><text x="680" y="230" text-anchor="middle" class="s">proba, alert_level</text><text x="680" y="244" text-anchor="middle" class="s">model_version, mlflow_run_id</text>
+  <text x="902" y="214" text-anchor="middle" class="b t">Restitution</text><text x="902" y="230" text-anchor="middle" class="s">Grafana · Superset</text><text x="902" y="244" text-anchor="middle" class="s">application web</text>
+  <path class="ln" d="M887,120 V160 H440 V188"/><path class="ln" d="M540,225 H578"/><path class="ln" d="M780,225 H813"/>
+  <path class="ln" d="M75,120 V225 H98"/>
+  <text x="560" y="285" text-anchor="middle" class="s">vert &lt; 0,4 ≤ orange &lt; 0,7 ≤ rouge · chaque prédiction pointe vers la version du modèle et son run MLflow (EX-20)</text>
+</svg>

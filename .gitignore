@@ -1,0 +1,38 @@
+# Secrets
+.env
+security/generated/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Spark / Delta locaux (tests)
+spark-warehouse/
+metastore_db/
+derby.log
+/tmp/
+
+# Données téléchargées (jamais dans Git : on versionne le script, pas les fichiers)
+data/
+sources_report.json
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Client Hive 4.1 téléchargé par Maven (docker/spark/hive-client-pom.xml)
+.hive-client/
+
+# Archives historiques téléchargées (scripts/download_history.py)
+data/
+
+# Dépendances Python des drivers ajoutées sans reconstruire l image Spark (Q-35)
+.pydeps/
+.mlflowdeps/
