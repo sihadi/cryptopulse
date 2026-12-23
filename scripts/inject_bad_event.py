@@ -5,6 +5,8 @@ Le message est une enveloppe 5.1 bien formée (il passe Bronze sans perte) mais 
 
 Usage (socle + bronze-stream + silver-stream démarrés) : `make inject-bad-event`, ou dans le conteneur dev :
 `python scripts/inject_bad_event.py [--timeout 120] [--max-seconds 30]`. Code retour 0 si le délai est tenu.
+`--no-wait` publie seulement (démonstration sans Trino) : la ligne se voit dans Grafana, panneau « Lignes mises en
+quarantaine » du tableau Supervision technique.
 """
 
 from __future__ import annotations
@@ -68,11 +70,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--timeout", type=float, default=120.0, help="attente maximale (s)")
     ap.add_argument("--max-seconds", type=float, default=30.0, help="délai à respecter (s)")
+    ap.add_argument("--no-wait", action="store_true", help="publier sans interroger Trino (démonstration)")
     args = ap.parse_args(argv)
 
     env = bad_trade()
     sent = publish(env)
     print(f"publié event_id={env['event_id']} (prix -1) dans {TOPIC}", flush=True)
+    if args.no_wait:
+        print("voir Grafana, Supervision technique, panneau « Lignes mises en quarantaine »")
+        return 0
     found = wait_quarantine(env["event_id"], args.timeout)
     if found is None:
         print(f"ÉCHEC : absent de silver.quarantine après {args.timeout:.0f} s")

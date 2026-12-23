@@ -455,7 +455,7 @@ services:
       hive-metastore: { condition: service_healthy }
       kafka-init: { condition: service_completed_successfully }
     # *_MASTER_URL=local[N] (.env) : une seule JVM au lieu de driver + exécuteur, sur une machine courte en RAM (Q-43)
-    command: ["sh", "-c", "SPARK_MASTER_URL=${BRONZE_MASTER_URL:-spark://spark-master:7077} BRONZE_MAX_OFFSETS=${BRONZE_MAX_OFFSETS:-50000} STREAM_DRIVER_MEMORY=${BRONZE_DRIVER_MEMORY:-1g} exec python /opt/cryptopulse/spark/jobs/bronze_stream.py"]
+    command: ["sh", "-c", "SPARK_MASTER_URL=${BRONZE_MASTER_URL:-spark://spark-master:7077} BRONZE_MAX_OFFSETS=${BRONZE_MAX_OFFSETS:-50000} BRONZE_MARKET_EPOCH=${BRONZE_MARKET_EPOCH:-} BRONZE_CDC=${BRONZE_CDC:-true} STREAM_DRIVER_MEMORY=${BRONZE_DRIVER_MEMORY:-1g} exec python /opt/cryptopulse/spark/jobs/bronze_stream.py"]
     restart: unless-stopped
     mem_limit: ${BRONZE_MEM_LIMIT:-1536m}
 

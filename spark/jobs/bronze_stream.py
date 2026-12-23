@@ -3,6 +3,9 @@
 - `subscribePattern=raw\\..*`, `startingOffsets=earliest` à la première exécution (ensuite : le checkpoint) ;
 - append Delta exactement-une-fois (checkpoint `s3a://checkpoints/bronze_market_events`), trigger 5 s ;
 - `failOnDataLoss=true` : si Kafka a purgé des offsets non lus, le job s'arrête au lieu de perdre en silence.
+- `BRONZE_MARKET_EPOCH` (vide par défaut) : nouvelle époque = nouveau checkpoint qui part des DERNIERS messages Kafka,
+  pour une démonstration après un long arrêt (Q-57). Les messages sautés restent dans Kafka (7 jours) et l'ancien
+  checkpoint est conservé : relancer sans époque les rattrape. Jamais utilisé par `make up`.
 
 Seconde requête du même job : `cdc\\..*` → `bronze.cdc_events` en `foreachBatch`. Pour chaque micro-batch, le
 driver lit (ou crée) dans `vault.client_keys` la clé des clients présents, puis les PII de `clients` sont chiffrées
@@ -35,7 +38,9 @@ from cryptopulse.transforms.bronze import (
 )
 
 TABLE = "bronze.market_events"
-QUERY = "bronze_market_events"
+# Époque de démonstration (Q-57) : nouveau checkpoint, départ des derniers messages ; vide = comportement normal.
+_EPOCH = os.environ.get("BRONZE_MARKET_EPOCH", "")
+QUERY = f"bronze_market_events{_EPOCH}"
 TOPIC_PATTERN = os.environ.get("BRONZE_TOPIC_PATTERN", r"raw\..*")
 TRIGGER = os.environ.get("BRONZE_TRIGGER", "5 seconds")
 CDC_TABLE = "bronze.cdc_events"
@@ -66,7 +71,7 @@ def ensure_table(spark) -> None:
 
 
 def start(spark, pipeline_run_id: str):
-    kafka = _kafka_stream(spark, TOPIC_PATTERN)
+    kafka = _kafka_stream(spark, TOPIC_PATTERN, "latest" if _EPOCH else "earliest")
     return (
         kafka_to_bronze(kafka, pipeline_run_id)
         .writeStream.format("delta")
@@ -78,12 +83,12 @@ def start(spark, pipeline_run_id: str):
     )
 
 
-def _kafka_stream(spark, pattern: str):
+def _kafka_stream(spark, pattern: str, starting: str = "earliest"):
     return (
         spark.readStream.format("kafka")
         .option("kafka.bootstrap.servers", Settings().kafka_bootstrap)
         .option("subscribePattern", pattern)
-        .option("startingOffsets", "earliest")
+        .option("startingOffsets", starting)
         .option("maxOffsetsPerTrigger", os.environ.get("BRONZE_MAX_OFFSETS", "50000"))
         .option("failOnDataLoss", "true")
         .load()

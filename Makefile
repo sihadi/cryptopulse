@@ -15,7 +15,7 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: views superset-zip test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+.PHONY: demo-up demo-ml demo-check demo-bad-event views superset-zip test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
@@ -144,6 +144,44 @@ train: .env ## P5 : entraîne baseline, LR, RF, GBT (grille) + ablation or, MLfl
 
 anomalies: .env ## P5 : KMeans (k par silhouette) -> gold.anomalies
 	$(DEV_JOB) python ml/anomalies.py
+
+# ---------- Démonstration de soutenance en deux temps (Q-57) ----------
+# Tout ne tient pas en même temps dans 12 Go : demo-up lance la base (prix en direct, Grafana, Superset, Trino,
+# application web) ; demo-ml arrête Superset et Trino puis lance Bronze, Silver, MLflow et le scoring. Les onglets
+# Superset déjà ouverts gardent leurs graphiques. Voir docs/demo.md.
+DEMO_PROFILES := --profile core --profile bi
+DEMO_BASE := kafka-init ws-gateway serving-sink trino superset grafana prometheus pushgateway kafka-exporter webapp
+DEMO_STAMP := $(shell date -u +%m%d%H%M)
+DEMO_BRONZE_MASTER ?= local[1]
+DEMO_SILVER_MASTER ?= local[2]
+
+demo-up: .env ## Démo, temps 1 : prix en direct, Grafana, Superset, Trino, application (sans Spark ni NiFi)
+	@docker image inspect $(LOCAL_IMAGES) >/dev/null 2>&1 || $(MAKE) build
+	@for wave in "postgres seaweedfs" "kafka" "hive-metastore"; do \
+	  echo ">>> vague : $$wave"; \
+	  $(DC) $(DEMO_PROFILES) up -d --no-build --wait --wait-timeout $(WAVE_TIMEOUT) $$wave || exit 1; \
+	done
+	$(DC) $(DEMO_PROFILES) up -d --no-build $(DEMO_BASE)
+	@echo ">>> base de démo lancée ; make demo-check pour suivre, puis ouvrir http://localhost:8090, :3000 et :8088"
+
+demo-ml: .env ## Démo, temps 2 : libère Superset/Trino, lance Bronze, Silver, MLflow et le scoring (~30 min avant)
+	$(DC) $(DEMO_PROFILES) stop superset trino
+	$(DC) $(DEMO_PROFILES) --profile ml up -d --no-build --wait --wait-timeout $(WAVE_TIMEOUT) spark-master mlflow
+	BRONZE_MARKET_EPOCH=_demo$(DEMO_STAMP) BRONZE_CDC=false BRONZE_MASTER_URL=$(DEMO_BRONZE_MASTER) \
+	  $(DC) $(DEMO_PROFILES) --profile streaming up -d --no-build --no-deps bronze-stream
+	SILVER_MARKET_EPOCH=_demo$(DEMO_STAMP) SILVER_MASTER_URL=$(DEMO_SILVER_MASTER) \
+	  $(DC) $(DEMO_PROFILES) --profile streaming up -d --no-build --no-deps silver-stream
+	$(DC) $(DEMO_PROFILES) --profile ml --profile streaming up -d --no-build --no-deps scoring-stream
+	@echo ">>> flux lancés depuis les derniers messages ; premières prédictions dans 15 à 20 min (Grafana, application)"
+	@echo ">>> quarantaine : make demo-bad-event, puis Grafana > Supervision technique"
+
+demo-bad-event: .env ## Démo : trade au prix -1 publié dans Kafka (visible dans Grafana, sans Trino)
+	$(DC) --profile tools run --rm --no-deps dev python scripts/inject_bad_event.py --no-wait
+
+demo-check: .env ## Démo : état des conteneurs lancés et réponse des interfaces web
+	@$(DC) $(DEMO_PROFILES) --profile ml --profile streaming ps --format 'table {{.Name}}\t{{.Status}}'
+	@for u in http://localhost:8090 http://localhost:3000/api/health http://localhost:8088/health http://localhost:8085/v1/info; do \
+	  printf '%-36s ' $$u; curl -s -o /dev/null -m 5 -w '%{http_code}\n' $$u || echo "pas de réponse"; done
 
 demo: .env ## Scénario de soutenance (disponible en P9)
 	@echo "demo : implémenté en phase P9" >&2; exit 1
