@@ -3,6 +3,7 @@
 data/
 .pydeps/
 .hive-client/
+.mlflowdeps/
 .ivy2/
 C:/
 **/__pycache__

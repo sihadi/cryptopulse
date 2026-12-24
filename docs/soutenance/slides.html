@@ -144,7 +144,7 @@ table.sm { font-size: 14.5px; } table.sm td, table.sm th { padding: 6px 9px; }
 <section class="slide">
   <div class="kick">2 · Architecture — zoom 1/6</div>
   <h2>Sources : des données de marché réelles</h2>
-  <p class="lead" style="margin-bottom:14px;max-width:820px">32/32 points d'accès vérifiés par <code>scripts/test_sources.py</code> ; un plan B REST existe pour chaque WebSocket.</p>
+  <p class="lead" style="margin-bottom:14px;max-width:820px">32/32 points d'accès vérifiés par <code>scripts/test_sources.py</code> ; repli REST automatique pour Binance spot.</p>
   <div class="zwrap">
     <div class="zcol"><div class="zoom" data-r="0 5 185 395"><img src="../rapport/schemas/architecture.svg" alt="Sources : des données de marché réelles"></div><div class="mini"><img src="../rapport/schemas/architecture.svg" alt=""><div class="hl" data-r="0 5 185 395"></div><span>position dans l'architecture</span></div></div>
     <div class="comps dense">
@@ -253,7 +253,7 @@ table.sm { font-size: 14.5px; } table.sm td, table.sm th { padding: 6px 9px; }
     <tr><td><b>Push</b> — journal</td><td>Debezium suit le WAL de PostgreSQL (clients, ordres, positions)</td><td>les changements sans requête de polling</td></tr>
     <tr><td><b>Pull</b> — polling</td><td>NiFi <code>InvokeHTTP</code> : or spot 30 s, open interest 10 s, Fear &amp; Greed 1 h</td><td>ces sources n'existent qu'en REST</td></tr>
     <tr><td><b>Pull</b> — batch</td><td>archives Binance Vision et Dukascopy de J-1, contrôle SHA-256, manifeste</td><td>publiées une fois par jour</td></tr>
-    <tr><td><b>Pull</b> — secours</td><td><code>rest_fallback</code> toutes les 1 à 2 s si un WebSocket tombe</td><td>dégrader la latence plutôt que perdre le flux</td></tr>
+    <tr><td><b>Pull</b> — secours</td><td><code>rest_fallback</code> toutes les 1 à 2 s si le WebSocket Binance spot tombe</td><td>dégrader la latence plutôt que perdre le flux</td></tr>
   </table>
   <div class="mini3" style="margin-top:18px">
     <div class="card"><span class="tag">t — avant le chargement</span><h3>Enveloppe et chiffrement</h3><p>Enveloppe JSON commune (<code>event_id</code>, source, <code>event_ts</code>, payload) ; PII clients chiffrées AES-GCM <b>avant</b> Bronze.</p></div>
@@ -446,7 +446,7 @@ RandomForestClassifier(numTrees=<span class="k">100</span>, maxDepth=<span class
 <section class="slide">
   <div class="kick">4 · Apprentissage automatique</div>
   <h2>Résultats sur le jeu de test</h2>
-  <p class="lead" style="margin-bottom:10px">Choc = volatilité des 15 prochaines minutes &gt; 95<sup>e</sup> centile des 7 jours précédents ; 25 597 minutes de test, dont 814 chocs (3,2 %).</p>
+  <p class="lead" style="margin-bottom:10px">Choc = volatilité des 15 prochaines minutes &gt; 95<sup>e</sup> centile des 7 jours précédents ; 25 647 minutes de test, dont 814 chocs (3,2 %).</p>
   <table class="sm">
     <tr><th>Modèle</th><th class="num">AUC-PR</th><th class="num">AUC-ROC</th><th class="num">F1</th><th class="num">Précision</th><th class="num">Rappel</th><th class="num">Alerte ≥ 5 min</th></tr>
     <tr><td>Règle de référence</td><td class="num">0,189</td><td class="num">0,845</td><td class="num">0,285</td><td class="num">0,235</td><td class="num">0,361</td><td class="num">52 %</td></tr>
@@ -556,6 +556,11 @@ RandomForestClassifier(numTrees=<span class="k">100</span>, maxDepth=<span class
     <li>Suite : gouvernance OpenMetadata et RGPD, démonstration <code>make demo</code>, plus d'historique pour le modèle, déploiement sur une machine plus puissante.</li>
   </ul>
   <div class="meta"><div><b>Démonstration</b>Grafana · Superset · application web · quarantaine</div><div><b>Merci</b>Questions ?</div></div>
+</section>
+
+<!-- 16. Vidéo de démonstration, plein écran -->
+<section class="slide" style="padding:0">
+  <a href="CryptoPulse_demo.mp4" style="position:absolute;inset:0;z-index:1"><img src="pptx/assets/video_demo.png" alt="Lancer la vidéo de démonstration" style="display:block;width:1280px;height:720px"></a>
 </section>
 
 <script>

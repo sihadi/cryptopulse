@@ -30,7 +30,7 @@ include = ["cryptopulse*"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
-extend-exclude = ["scripts/test_sources.py", ".mlflowdeps"]
+extend-exclude = ["scripts/test_sources.py", ".mlflowdeps", ".pydeps", "docs"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]

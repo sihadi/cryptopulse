@@ -15,19 +15,36 @@ PY := python3
 ITEST_WORDS := smoke topics cdc bronze dukascopy silver gold ml dag superset grafana openmetadata rgpd security
 K ?= $(strip $(filter $(ITEST_WORDS),$(MAKECMDGOALS)))
 
-.PHONY: restart demo-up demo-ml demo-check demo-bad-event views superset-zip test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
+.PHONY: images deps hive-client restart demo-up demo-ml demo-check demo-bad-event views superset-zip test-dags job-deps airflow-deps dag-test mlflow-deps help env build up up-all stop start down status versions test itest ci stream stream-stop inject-bad-event nifi-flows backfill bronze-batch demo clean logs $(ITEST_WORDS)
 
 help:
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
 
-env: ## Crée .env depuis .env.example (à compléter ensuite)
-	@test -f .env && echo ".env existe déjà" || (cp .env.example .env && echo ".env créé : remplacez les valeurs change-me")
+env: ## Crée .env depuis .env.example, avec des mots de passe aléatoires (un .env existant n'est pas modifié)
+	@$(PY) scripts/init_env.py
+	@mkdir -p data/airflow data/landing && chmod -R a+rwX data 2>/dev/null || true
 
 .env:
 	@echo "ERREUR : .env absent. Lancez 'make env' puis renseignez les secrets." >&2; exit 1
 
 build: .env ## Construit les images locales (Spark, Hive Metastore)
 	$(DC) --profile core --profile bi build
+
+images: .env ## Construit les images locales seulement s'il en manque une
+	@docker image inspect $(LOCAL_IMAGES) >/dev/null 2>&1 || $(MAKE) build
+
+# Client Hive 4.1 lu par tous les jobs Spark (conf/spark-defaults.conf, Q-05) : 256 jars, environ 380 Mo.
+# Le cache Maven est gardé dans un volume : après une coupure réseau, relancer la commande reprend où elle en était.
+hive-client: ## Télécharge une fois le client Hive de Spark dans .hive-client/
+	@ls .hive-client/hive-exec-*.jar >/dev/null 2>&1 && echo ".hive-client déjà présent" || \
+	docker run --rm -v "$(CURDIR):/work" -v cryptopulse_maven-cache:/root/.m2 maven:3-eclipse-temurin-17 sh -c \
+		"for i in 1 2 3; do mvn -q -B -Daether.connector.http.retryHandler.count=10 -f /work/docker/spark/hive-client-pom.xml dependency:copy-dependencies -DoutputDirectory=/tmp/hive-client \
+		&& ok=1 && break; echo 'coupure réseau : nouvel essai'; sleep 10; done; [ \"\$$ok\" = 1 ] && mkdir -p /work/.hive-client && cp /tmp/hive-client/*.jar /work/.hive-client/"
+
+deps: images hive-client ## Une seule fois, avant le premier make up : images et toutes les dépendances
+	@$(MAKE) --no-print-directory job-deps
+	@$(MAKE) --no-print-directory airflow-deps
+	@$(MAKE) --no-print-directory mlflow-deps
 
 # Démarrage échelonné (disque Docker lent, cf. OPEN_QUESTIONS Q-12, Q-36) : seule la chaîne
 # critique (stockage -> Kafka -> Spark -> métastore) est attendue vague par vague ; Schema Registry,
@@ -38,9 +55,9 @@ WAVE_2 := kafka
 WAVE_3 := spark-master spark-worker
 WAVE_4 := hive-metastore
 
-LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0 cryptopulse/ws-gateway:0.1.0 cryptopulse/order-simulator:0.1.0 cryptopulse/serving-sink:0.1.0 cryptopulse/superset:6.1.0
+LOCAL_IMAGES := cryptopulse/spark:4.2.1 cryptopulse/hive-metastore:4.2.0 cryptopulse/ws-gateway:0.1.0 cryptopulse/order-simulator:0.1.0 cryptopulse/serving-sink:0.1.0 cryptopulse/superset:6.1.0 cryptopulse/webapp:0.1.0
 
-up: .env ## Démarre core + ml + orchestration + bi : attend la chaîne critique, lance le reste en fond
+up: .env hive-client ## Démarre core + ml + orchestration + bi : attend la chaîne critique, lance le reste en fond
 	@docker image inspect $(LOCAL_IMAGES) >/dev/null 2>&1 || $(MAKE) build
 	@for wave in "$(WAVE_1)" "$(WAVE_2)" "$(WAVE_3)" "$(WAVE_4)"; do \
 	  echo ">>> vague : $$wave"; \
@@ -144,12 +161,12 @@ mlflow-deps: ## P5 : paquets du serveur MLflow pour Linux dans .mlflowdeps/ (san
 		--platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 --platform manylinux_2_17_x86_64 \
 		--only-binary=:all: -r /req/requirements.txt && rm -rf /work/.mlflowdeps && cp -r /tmp/deps /work/.mlflowdeps"
 
-job-deps: .env ## Installe les paquets Python des jobs Spark dans le volume Docker job-deps (Q-49)
+job-deps: images ## Installe les paquets Python des jobs Spark dans le volume Docker job-deps (Q-49)
 	$(DC) --profile tools run --rm --no-deps --user 0 -v cryptopulse_job-deps:/deps -e PYTHONPATH= \
 		-e UV_CACHE_DIR=/tmp/uv dev uv pip install --target /deps --python /opt/venv/bin/python --no-deps \
 		--only-binary :all: --link-mode copy --compile-bytecode -r /opt/cryptopulse/docker/jobs/requirements.txt
 
-airflow-deps: ## P6 : installe Airflow 3.4.0 dans le volume Docker airflow-deps (sans construire d'image, Q-45)
+airflow-deps: images ## P6 : installe Airflow 3.4.0 dans le volume Docker airflow-deps (sans construire d'image, Q-45)
 	$(DC) --profile core --profile orchestration run --rm --no-deps --user 0 -v cryptopulse_airflow-deps:/deps -e PYTHONPATH= \
 		-e UV_CACHE_DIR=/tmp/uv airflow-init uv pip install --target /deps --python /opt/venv/bin/python \
 		--only-binary :all: --link-mode copy --compile-bytecode \

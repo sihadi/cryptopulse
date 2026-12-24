@@ -325,11 +325,13 @@ services:
       - ./postgres/init:/docker-entrypoint-initdb.d:ro
     mem_limit: 768m
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      # -h : au premier démarrage, le serveur temporaire d'initdb ne répond que sur la socket ; sans cela, le service
+      # est déclaré sain avant la création des bases metastore, airflow, mlflow et superset.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 10
-      start_period: 300s  # initdb lent sur disque externe USB (voir OPEN_QUESTIONS Q-12)
+      start_period: 900s  # initdb lent sur disque externe USB (voir OPEN_QUESTIONS Q-12)
       start_interval: 5s  # sonde rapide pendant le démarrage (Q-36)
 
   seaweedfs:

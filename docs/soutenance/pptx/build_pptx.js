@@ -274,7 +274,7 @@ zooms.forEach(([key, title, comps], idx) => {
     [[{ text: "Push", bold: true }, { text: " — journal" }], "Debezium suit le WAL de PostgreSQL (clients, ordres, positions)", "les changements sans requête de polling"],
     [[{ text: "Pull", bold: true }, { text: " — polling" }], "NiFi InvokeHTTP : or spot 30 s, open interest 10 s, Fear & Greed 1 h", "ces sources n'existent qu'en REST"],
     [[{ text: "Pull", bold: true }, { text: " — batch" }], "archives Binance Vision et Dukascopy de J-1, SHA-256, manifeste", "publiées une fois par jour"],
-    [[{ text: "Pull", bold: true }, { text: " — secours" }], "rest_fallback toutes les 1 à 2 s si un WebSocket tombe", "dégrader la latence plutôt que perdre le flux"],
+    [[{ text: "Pull", bold: true }, { text: " — secours" }], "rest_fallback toutes les 1 à 2 s si le WebSocket Binance spot tombe", "dégrader la latence plutôt que perdre le flux"],
   ], 0.6, 1.5, 12.1, [2.3, 6.0, 3.8], { size: 12 });
   card(s, 0.6, 4.35, 3.9, 2.4, "Enveloppe et chiffrement", "Enveloppe JSON commune (event_id, source, event_ts, payload) ; PII clients chiffrées AES-GCM avant Bronze.", { tag: "t — avant le chargement" });
   card(s, 4.7, 4.35, 3.9, 2.4, "Bronze brut", "Ajout seul, sans filtrage, avec topic, partition et offset Kafka : tout peut être rejoué.", { tag: "L — chargement" });
@@ -435,7 +435,7 @@ zooms.forEach(([key, title, comps], idx) => {
 // ================= 14. ML — résultats =================
 {
   const s = content("4 · Apprentissage automatique", "4 · Apprentissage automatique", "Résultats sur le jeu de test");
-  s.addText("Choc = volatilité des 15 prochaines minutes > 95e centile des 7 jours précédents ; 25 597 minutes de test, dont 814 chocs (3,2 %).",
+  s.addText("Choc = volatilité des 15 prochaines minutes > 95e centile des 7 jours précédents ; 25 647 minutes de test, dont 814 chocs (3,2 %).",
     { x: 0.6, y: 1.42, w: 12.1, h: 0.4, fontSize: 14, color: MUTED, margin: 0, isTextBox: true });
   grid(s, ["Modèle", "AUC-PR", "AUC-ROC", "F1", "Précision", "Rappel", "Alerte ≥ 5 min"], [
     ["Règle de référence", "0,189", "0,845", "0,285", "0,235", "0,361", "52 %"],
@@ -540,13 +540,22 @@ zooms.forEach(([key, title, comps], idx) => {
   notes(s, "conclusion");
 }
 
+// ================= 22. Vidéo de démonstration, plein écran =================
+{
+  const s = pres.addSlide({ masterName: "DARK", sectionTitle: sec("7 · Démarche et conclusion") });
+  // vidéo intégrée au fichier : lecture d'un clic, sans connexion
+  s.addMedia({ type: "video", path: path.join(OUTDIR, "CryptoPulse_demo.mp4"), x: 0, y: 0, w: 13.333, h: 7.5,
+    cover: "data:image/png;base64," + fs.readFileSync(A("video_demo.png")).toString("base64"), objectName: "Vidéo de démonstration" });
+  notes(s, "video");
+}
+
 // ---------- écriture + thème + script oral ----------
 (async () => {
   const out = path.join(OUTDIR, "soutenance_cryptopulse.pptx");
   await pres.writeFile({ fileName: out });
   await applyTheme(out, THEME);
-  const order = ["cover", "plan", "probleme", "overview", "z1", "z2", "z3", "z4", "z5", "z6", "ing1", "ing2", "ing3", "lambda", "qualite", "gold", "sparkml", "modeles", "ml", "airflow", "superset", "grafana", "gouvernance", "demarche", "difficultes", "conclusion"];
-  const titles = ["Couverture", "Plan de la présentation", "Problématique", "Vue d'ensemble de l'architecture", "Zoom 1/6 — Sources", "Zoom 2/6 — Ingestion", "Zoom 3/6 — Stockage et traitement", "Zoom 4/6 — Analyse", "Zoom 5/6 — Restitution", "Zoom 6/6 — Préoccupations transverses", "Ingestion : push, pull et EtLT", "CDC Debezium", "Fiabilité de l'ingestion", "Architecture Lambda et médaillon", "Qualité : Great Expectations", "Gold, cube et vues Trino", "Spark ML : transformers et estimators", "Modèles, protocole et MLflow", "Résultats du modèle", "Orchestration Airflow", "Superset", "Grafana et application web", "Gouvernance", "Démarche", "Difficultés et limites", "Conclusion"];
+  const order = ["cover", "plan", "probleme", "overview", "z1", "z2", "z3", "z4", "z5", "z6", "ing1", "ing2", "ing3", "lambda", "qualite", "gold", "sparkml", "modeles", "ml", "airflow", "superset", "grafana", "gouvernance", "demarche", "difficultes", "conclusion", "video"];
+  const titles = ["Couverture", "Plan de la présentation", "Problématique", "Vue d'ensemble de l'architecture", "Zoom 1/6 — Sources", "Zoom 2/6 — Ingestion", "Zoom 3/6 — Stockage et traitement", "Zoom 4/6 — Analyse", "Zoom 5/6 — Restitution", "Zoom 6/6 — Préoccupations transverses", "Ingestion : push, pull et EtLT", "CDC Debezium", "Fiabilité de l'ingestion", "Architecture Lambda et médaillon", "Qualité : Great Expectations", "Gold, cube et vues Trino", "Spark ML : transformers et estimators", "Modèles, protocole et MLflow", "Résultats du modèle", "Orchestration Airflow", "Superset", "Grafana et application web", "Gouvernance", "Démarche", "Difficultés et limites", "Conclusion", "Vidéo de démonstration"];
   const words = order.reduce((n, k) => n + T[k].notes.split(/\s+/).length, 0);
   let md = `# CryptoPulse — script de la soutenance\n\n` +
     `Texte à dire pour chacune des ${order.length} diapositives de \`soutenance_cryptopulse.pptx\` (le même texte est dans les notes de l'orateur de chaque diapositive). ` +

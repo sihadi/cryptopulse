@@ -1,6 +1,6 @@
 # CryptoPulse — script de la soutenance
 
-Texte à dire pour chacune des 26 diapositives de `soutenance_cryptopulse.pptx` (le même texte est dans les notes de l'orateur de chaque diapositive). Environ 3131 mots, soit 24 minutes à un rythme posé, hors démonstration et questions. La répartition entre les membres est une suggestion à ajuster.
+Texte à dire pour chacune des 27 diapositives de `soutenance_cryptopulse.pptx` (le même texte est dans les notes de l'orateur de chaque diapositive). Environ 3153 mots, soit 24 minutes à un rythme posé, hors démonstration et questions. La répartition entre les membres est une suggestion à ajuster.
 
 ## 1. Couverture — Aya
 
@@ -42,7 +42,7 @@ Par API REST, nous récupérons le prix spot de l'or et de l'argent toutes les t
 
 La seule donnée synthétique concerne les clients : cinquante mille clients générés avec Faker, qui passent environ vingt ordres par seconde, toujours au dernier prix réel de Binance.
 
-Enfin, les archives historiques de Binance et de Dukascopy alimentent la couche batch. Un script vérifie les sources avant chaque ingestion : trente-deux points d'accès sur trente-deux sont valides, et chaque WebSocket a un plan B en REST.
+Enfin, les archives historiques de Binance et de Dukascopy alimentent la couche batch. Un script vérifie les sources avant chaque ingestion : trente-deux points d'accès sur trente-deux sont valides, et le flux Binance spot dispose d'un repli automatique en REST.
 
 ## 6. Zoom 2/6 — Ingestion — Youssef
 
@@ -96,7 +96,7 @@ Prometheus collecte les métriques de tous les services, et l'infrastructure tie
 
 Revenons sur l'ingestion, en suivant le chapitre 2 du cours.
 
-Nous utilisons les deux modes de déclenchement. En push, les plateformes nous envoient chaque transaction par WebSocket, reçue par notre service ws-gateway, et PostgreSQL pousse ses changements par son journal, que Debezium suit. En pull, NiFi interroge les API REST : l'or spot toutes les trente secondes, l'open interest toutes les dix secondes, le sentiment toutes les heures. Les archives de la veille sont téléchargées chaque nuit avec un contrôle SHA-256, et un service de secours interroge les API REST toutes les une à deux secondes si un WebSocket tombe : on dégrade la latence plutôt que de perdre le flux.
+Nous utilisons les deux modes de déclenchement. En push, les plateformes nous envoient chaque transaction par WebSocket, reçue par notre service ws-gateway, et PostgreSQL pousse ses changements par son journal, que Debezium suit. En pull, NiFi interroge les API REST : l'or spot toutes les trente secondes, l'open interest toutes les dix secondes, le sentiment toutes les heures. Les archives de la veille sont téléchargées chaque nuit avec un contrôle SHA-256, et un mode de secours interroge l'API REST de Binance toutes les une à deux secondes si son WebSocket spot tombe : on dégrade la latence plutôt que de perdre le flux.
 
 Notre approche est EtLT. Le petit t, avant le chargement, met chaque message dans une enveloppe commune et chiffre les données personnelles des clients avant même Bronze. Le L charge tout en brut dans Bronze, en ajout seul, ce qui permet de tout rejouer. Le grand T est fait ensuite par Spark : typage, dédoublonnage et qualité en Silver, puis agrégats, indicateurs et VaR en Gold.
 
@@ -221,4 +221,8 @@ Pour conclure, CryptoPulse est une chaîne décisionnelle complète et reproduct
 Les prochaines étapes sont la gouvernance avec OpenMetadata et l'effacement RGPD, le scénario de démonstration automatisé, plus d'historique pour améliorer le modèle, et un déploiement sur une machine plus puissante.
 
 Nous allons maintenant vous faire une courte démonstration, puis nous répondrons à vos questions. Merci de votre attention.
+
+## 27. Vidéo de démonstration — Aya
+
+Voici la démonstration de CryptoPulse en vidéo : l'application web section par section, puis les services de la plateforme et leurs interfaces.
 

@@ -13,13 +13,14 @@ Le cahier des charges exécutable est [CAHIER_DES_CHARGES.md](CAHIER_DES_CHARGES
 
 ## Démarrage
 
-Prérequis : WSL2 (Ubuntu) ou Linux, Docker Desktop / Docker Engine avec **au moins 12 Go de RAM** alloués,
-`make`, `python3`.
+Prérequis : WSL2 (Ubuntu 24.04) ou Linux avec Python 3.11 ou plus, Docker Desktop / Docker Engine avec **au moins
+12 Go de RAM** alloués, et les outils `make` et `python3` :
+`sudo apt update && sudo apt install -y make python3-requests python3-yaml python3-websockets`.
 
 ```bash
-make env      # crée .env depuis .env.example — remplacez ensuite toutes les valeurs change-me
-make job-deps airflow-deps mlflow-deps   # une seule fois : paquets Python des jobs, d'Airflow et du serveur MLflow
-make up       # construit les images et démarre core + ml + orchestration + bi, attend qu'ils soient sains
+make env      # crée .env avec des mots de passe aléatoires (à lire dans .env pour se connecter)
+make deps     # une seule fois : images, client Hive de Spark, paquets Python des jobs, d'Airflow et de MLflow
+make up       # démarre core + ml + orchestration + bi, attend qu'ils soient sains
 make status   # tous les services doivent être OK
 ```
 
@@ -33,11 +34,11 @@ Autres commandes : `make versions` (versions réellement exécutées), `make tes
 
 ```bash
 # 0. Outils côté hôte (scripts de téléchargement, de déploiement NiFi et de contrôle)
-pip install requests websockets pyyaml
+sudo apt update && sudo apt install -y make python3-requests python3-yaml python3-websockets
 
 # 1. Socle (20 à 40 min au premier lancement : construction des images)
-make env                                  # puis remplacer les valeurs change-me de .env
-make job-deps airflow-deps mlflow-deps
+make env                                  # .env avec des mots de passe aléatoires
+make deps                                 # images, client Hive, paquets Python
 make up && make status
 
 # 2. Temps réel : flux NiFi (or spot, sentiment, open interest) et requêtes Spark Structured Streaming
@@ -115,7 +116,7 @@ réseau Docker interne.
 | `ml` | mlflow | ~0,5 Go |
 | `orchestration` | airflow-init, airflow-apiserver, airflow-scheduler, airflow-dag-processor | ~2 Go au repos, jusqu'à 6 Go pendant un job Spark |
 | `bi` | trino, superset, grafana, prometheus, pushgateway, kafka-exporter, serving-sink, webapp | ~4 Go |
-| `gov` | openmetadata-* (phase 8, à venir) | ~4 Go |
+| `gov` | openmetadata-* (phase 8) | ~4 Go |
 | `tools` | dev (tests et CI locale) | — |
 
 ## Restitution (Trino, Superset, Grafana)
@@ -201,7 +202,7 @@ Voir [CAHIER_DES_CHARGES.md, section 3](CAHIER_DES_CHARGES.md).
 |---|---|
 | P0 Socle → P4 Gold + Lambda | validées |
 | P5 ML, P6 Orchestration | validées avec réserves |
-| P7 Restitution | en cours |
+| P7 Restitution | validée |
 | P8 Gouvernance, P9 Livrables | à faire |
 
 Le détail des décisions est dans [VALIDATIONS.md](VALIDATIONS.md).
